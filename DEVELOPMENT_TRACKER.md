@@ -8,7 +8,7 @@ Specs: [`docs/`](docs/) — `omaha_usecase.md`, `architecture_design.md`, `imple
 ⬜ todo  ·  🟡 in progress  ·  ✅ done  ·  ⏸️ blocked
 
 ## Current phase
-**Phase 0 — Scaffolding & tracker** ✅ done → next: **Phase 1 — Data layer** (awaiting go-ahead)
+**Phase 1 — Data layer** ✅ done → next: **Phase 2 — Core libs** (awaiting go-ahead)
 
 ## Phase mapping (tracker ↔ roadmap)
 
@@ -44,12 +44,12 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - [x] `DEVELOPMENT_TRACKER.md`
 - [ ] Verify `npm run dev` boots clean
 
-### Phase 1 — Data layer ⬜
-- [ ] `src/lib/types/index.ts` (Product, Category, CartItem, UserSession, SearchQuery, AgentMessage, AgentAction)
-- [ ] `src/data/products.json` (50+ products, all categories, tags, use-cases, ratings, 5-10 marketing-featured)
-- [ ] `src/data/categories.json`
-- [ ] Placeholder product imagery
-- [ ] Verify: load + count + validate required fields
+### Phase 1 — Data layer ✅
+- [x] `src/lib/types/index.ts` (Product, Category, CartItem, UserSession, SearchQuery, UserPreferences, NutritionalInfo, AgentMessage, AgentAction) — added `useCases` on Product for embedding text
+- [x] `src/data/products.json` — **56 products**, all 7 categories, tags + useCases + ratings, **8 marketing-featured**, 9 bestsellers, 3 new arrivals
+- [x] `src/data/categories.json` — 7 categories with subcategories
+- [x] Placeholder imagery via `placehold.co` URLs (no binaries committed; hosts allowlisted in `next.config`)
+- [x] Verify: `npm run validate` + `npm run typecheck` pass — 50+ products, required fields, category/subcategory referential integrity, 5-10 marketing
 
 ### Phase 2 — Core libs ⬜
 - [ ] `src/scripts/seed-embeddings.ts` → `src/data/embeddings.json`
@@ -97,6 +97,7 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 | Hosting | Vercel |
 | Build cadence | Phase-gated; pause for review at each milestone |
 | **Framework versions** | **Next.js 16.2.9 / React 19.2.4** (latest stable) instead of the doc's 14/18 — same App Router patterns; chosen for a fresh greenfield. |
+| **Provider abstraction (scalability)** | Retrieval built behind `EmbeddingProvider`, `VectorStore`, `SessionStore` **interfaces**. POC ships local/in-memory impls; production swaps to hosted embeddings + managed ANN vector DB (pgvector/Pinecone/Qdrant) + reranker + Redis — each a single-file change. RAG+tool-calling pattern already scales (LLM only sees top-K). |
 
 ## Env vars required
 - `ANTHROPIC_API_KEY` (required from Phase 3) · `ANTHROPIC_MODEL` (default `claude-sonnet-4-6`) · `NEXT_PUBLIC_APP_URL`
@@ -104,7 +105,9 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 ## How to run / verify
 - `npm run dev` — dev server (http://localhost:3000)
 - `npm run seed` — precompute product embeddings (Phase 2+)
+- `npm run validate` — validate catalog integrity (Phase 1+)
 - `npm run typecheck` — TS check · `npm run build` — production build
 
 ## Changelog
 - **2026-06-16** — Phase 0: scaffolded Next.js 16/React 19 project, installed deps, configured `next.config`, folder skeleton, env files, seed/typecheck scripts, created this tracker.
+- **2026-06-16** — Phase 1: domain types (`src/lib/types/index.ts`), 56-product catalog + 7 categories (`src/data/*.json`), `validate-catalog.ts` + `npm run validate`. Verified: typecheck clean, validation passes (56 products, 8 marketing).

@@ -1,0 +1,51 @@
+[
+  {
+    "id": "beef",
+    "name": "Beef",
+    "description": "Premium hand-cut steaks, roasts, burgers, and grill-ready beef — the Omaha Steaks signature.",
+    "imageUrl": "https://placehold.co/800x400/8B2E2E/FFFFFF?text=Beef",
+    "subcategories": ["Steaks", "Roasts", "Ground Beef", "Combos"]
+  },
+  {
+    "id": "pork",
+    "name": "Pork",
+    "description": "Chops, ribs, tenderloin, bacon, and sausages for everyday meals and backyard cookouts.",
+    "imageUrl": "https://placehold.co/800x400/C06A4B/FFFFFF?text=Pork",
+    "subcategories": ["Chops", "Ribs", "Tenderloin", "Breakfast", "Sausages"]
+  },
+  {
+    "id": "seafood",
+    "name": "Seafood",
+    "description": "Cold-water lobster, king crab, wild-caught salmon, shrimp, scallops, and surf & turf combos.",
+    "imageUrl": "https://placehold.co/800x400/2E6F8B/FFFFFF?text=Seafood",
+    "subcategories": ["Lobster", "Crab", "Salmon", "Shrimp", "Scallops", "Combos"]
+  },
+  {
+    "id": "poultry",
+    "name": "Poultry",
+    "description": "Chicken, turkey, and duck — from quick weeknight breasts to holiday centerpiece birds.",
+    "imageUrl": "https://placehold.co/800x400/B8923A/FFFFFF?text=Poultry",
+    "subcategories": ["Chicken", "Turkey", "Duck"]
+  },
+  {
+    "id": "sides",
+    "name": "Sides & Appetizers",
+    "description": "Steakhouse sides, appetizers, desserts, and pantry add-ons to complete any meal.",
+    "imageUrl": "https://placehold.co/800x400/6B8E3A/FFFFFF?text=Sides+%26+Appetizers",
+    "subcategories": ["Potatoes", "Comfort Sides", "Desserts", "Appetizers", "Pantry"]
+  },
+  {
+    "id": "gifts",
+    "name": "Gift Packages",
+    "description": "Curated gift boxes for any occasion — corporate, anniversary, birthday, and connoisseur sets.",
+    "imageUrl": "https://placehold.co/800x400/7A4E8B/FFFFFF?text=Gift+Packages",
+    "subcategories": ["Gift Boxes", "Corporate", "Anniversary", "Premium"]
+  },
+  {
+    "id": "seasonal",
+    "name": "Seasonal Specials",
+    "description": "Limited-time bundles for holidays and seasonal occasions, from summer grilling to New Year feasts.",
+    "imageUrl": "https://placehold.co/800x400/B5532E/FFFFFF?text=Seasonal+Specials",
+    "subcategories": ["Holiday", "Summer", "Romantic", "Bundles"]
+  }
+]

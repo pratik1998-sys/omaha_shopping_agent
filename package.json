@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "tsx src/scripts/seed-embeddings.ts",
+    "validate": "tsx src/scripts/validate-catalog.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
