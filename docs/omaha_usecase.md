@@ -16,7 +16,7 @@ Client is looking for shopping agnet in their current website to enhance the use
 - The agent should be capable of taking the user to the category page when clicked on the suggested category.
 - The agent should be capable of taking the user to the checkout page when clicked on the suggested checkout.
 - The agent should be capable of suggesting the products based on the recent search history of the user.
-The agent should be capable of suggesting the marketing products along with user search results to drive the sales.
+- The agent should be capable of suggesting the marketing products along with user search results to drive the sales.
 
 
 

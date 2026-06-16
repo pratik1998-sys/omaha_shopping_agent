@@ -203,16 +203,235 @@ export interface AgentAction {
 }
 ```
 
-## Complete Implementation Steps
+---
 
-For detailed code implementations of each phase, refer to the architecture_design.md document which contains:
+> **Stack note (POC decisions).** The architecture doc describes the stack
+> generically (`OpenAI GPT-4/Claude`, `Pinecone/Chroma`, `Upstash Redis`). For
+> the POC these are **locked** to keep cost and setup minimal:
+> **LLM** = Claude Sonnet 4.6 (`@anthropic-ai/sdk`), **embeddings** = local
+> Transformers.js (`Xenova/all-MiniLM-L6-v2`, 384-dim) with an **in-memory**
+> cosine vector store (product vectors precomputed at seed time), **session/cart**
+> = in-memory keyed by `sessionId`. The phases below are written against those
+> actual choices and the real repo paths so tasks map 1:1 to the codebase.
+> Where a phase deviates from the generic architecture text, it is called out.
 
-- Complete code examples for all components
-- API route implementations
-- Agent orchestrator logic
-- Vector database setup
-- Frontend components
-- State management hooks
+### Phase mapping (roadmap ↔ build tracker)
+
+This roadmap (team-distribution view, Phase 1-7) and `DEVELOPMENT_TRACKER.md`
+(build-execution view, Phase 0-8) cover the same work with different numbering.
+The roadmap is ordered for **team hand-off** (API before agent); the tracker is
+ordered by **build dependency** (data → core libs → agent → API). Same deliverables.
+
+| Roadmap phase · tasks (this doc) | Tracker phase | Work area |
+|---|---|---|
+| Phase 1 · Day 1 (Tasks 1.1-1.3) | **0** Scaffolding & tracker | Project init, deps, env, structure |
+| Phase 1 · Day 2 (Task 2.1) + Phase 2 (Tasks 2.1-2.2) | **1** Data layer | Domain types + mock catalog/categories |
+| Phase 2 (Tasks 2.3-2.4) + Phase 3 (Task 3.1) | **2** Core libs | Seed/embeddings, vector store, catalog accessors, session store |
+| Phase 4 (Tasks 4.1-4.3) | **3** Agent | Tools, system prompt, orchestrator |
+| Phase 3 (Tasks 3.2-3.4) + Phase 4 (Task 4.4) | **4** API routes | session/products/cart/chat routes + wire `/api/chat` |
+| Phase 5 (Tasks 5.1-5.5) | **5** Frontend | Chat UI, product cards, cart, navigation, stub pages |
+| Phase 6 (Tasks 6.1-6.3) | **6** Personalization & marketing | History tracking, preference ranking, marketing injection |
+| Phase 7 · Day 18 (Tasks 18.1-18.2) | **7** Testing & refinement | 5 e2e scenarios, error handling, perf |
+| Phase 7 · Days 16-17 (Tasks 16.x-17.x) | **8** Deploy & demo prep | Vercel deploy, demo script, presentation |
+
+> Ordering note: this roadmap lists **Backend API (Phase 3)** before the
+> **AI Agent (Phase 4)** for parallel team hand-off; the build tracker implements
+> the agent (its Phase 3) before wiring the API routes (its Phase 4), since the
+> data/core libs are a hard dependency for both. The end deliverables are identical.
+
+## Phase 2: Mock Data & Vector Search Setup (Days 3-5)
+
+**Objective:** Stand up the data layer — the mock catalog, the type system, and
+a working semantic-search engine — so every later phase has real data to call.
+
+**Suggested owner:** AI/ML engineer (vector search) + 1 full-stack dev (catalog).
+**Depends on:** Phase 1 (project skeleton, types stub, deps installed).
+
+### Task 2.1: Finalize TypeScript domain types
+- File: `src/lib/types/index.ts`
+- Implement the interfaces from Phase 1 (`Product`, `Category`, `CartItem`,
+  `UserSession`, `SearchQuery`, `UserPreferences`, `AgentMessage`, `AgentAction`)
+  plus `NutritionalInfo` and a `useCases: string[]` field on `Product` (the
+  embedding text uses it — see architecture "Embedding Strategy").
+
+### Task 2.2: Author the mock catalog
+- Files: `src/data/products.json`, `src/data/categories.json`
+- 50+ products spanning all 7 categories (Beef, Pork, Seafood, Poultry,
+  Sides & Appetizers, Gift Packages, Seasonal Specials), each with rich
+  `description`, `tags`, `useCases`, `rating`, `reviewsCount`, `price`, image URL.
+- Flag **5-10** products `isMarketingFeatured: true` (seasonal/promo/high-margin)
+  and a handful `isBestseller` / `isNewArrival`.
+- Include the demo-critical items: Filet Mignon, Ribeye, NY Strip, T-Bone,
+  Lobster Tails, King Crab, Salmon, Surf & Turf, Grill Master / BBQ Variety packs.
+
+### Task 2.3: Embedding seed script
+- File: `src/scripts/seed-embeddings.ts` (run via `npm run seed`)
+- For each product, build the embedding text (`name + category + subcategory +
+  description + tags + useCases`), embed with MiniLM, write vectors to
+  `src/data/embeddings.json`. **Deviation from architecture:** embeddings are
+  local (Transformers.js), not OpenAI; vectors are committed, not pushed to Pinecone.
+
+### Task 2.4: Vector store + catalog accessors
+- Files: `src/lib/db/vector.ts`, `src/lib/db/products.ts`
+- `vector.ts`: load `embeddings.json` into memory, embed a query, cosine top-K,
+  apply metadata filters (category, price range, `inStock`); expose a hybrid
+  fallback (keyword/tag match) for the "poor matches" risk.
+- `products.ts`: `getById`, `getByCategory`, `getMarketingPool(context)`,
+  `getPopular()` (fallback when search returns nothing).
+
+**Deliverables:** populated catalog + categories, `embeddings.json`, working
+`searchProducts(query, filters)` returning ranked `Product[]`.
+**Acceptance criteria:**
+- `npm run seed` regenerates `embeddings.json` with no errors.
+- "romantic dinner" → Filet Mignon / Lobster / Surf & Turf in top results;
+  "BBQ for a crowd" → variety packs / bulk cuts. (semantic, not keyword).
+- Catalog validates: 50+ products, all required fields present, 5-10 marketing.
+
+## Phase 3: Backend API Development (Days 6-8)
+
+**Objective:** Expose the data layer over HTTP and stand up session/cart state,
+so the frontend and agent have stable endpoints to call.
+
+**Suggested owner:** Backend / full-stack dev.
+**Depends on:** Phase 2 (vector store + catalog accessors).
+
+### Task 3.1: Session store
+- File: `src/lib/db/session.ts`
+- In-memory `Map<sessionId, UserSession>` singleton: cart ops (add/remove/get),
+  `searchHistory` capped at last 10, `preferences` (favorite categories, price
+  range), `lastActivity`. **Deviation:** in-memory, not Upstash Redis; the client
+  keeps a `localStorage` cart mirror as the fallback named in the risk register.
+
+### Task 3.2: Session & product routes
+- `src/app/api/session/route.ts` — `POST` create, `GET` fetch by id.
+- `src/app/api/products/search/route.ts` — `GET ?q=&category=&limit=` → ranked products.
+- `src/app/api/products/[id]/route.ts` — `GET` single product details.
+
+### Task 3.3: Cart routes
+- `src/app/api/cart/route.ts` — `GET` cart, `POST` add/remove (body: `sessionId`,
+  `productId`, `quantity`, `op`). Validates product exists before mutating.
+
+### Task 3.4: Chat route contract (stub now, wired in Phase 4)
+- `src/app/api/chat/route.ts` — define the request/response contract from the
+  architecture API design (`{ message, sessionId, conversationHistory? }` →
+  streamed text + `{ products, action, suggestions }` trailer). Return a
+  hardcoded echo until Phase 4 connects the orchestrator.
+
+**Deliverables:** all REST endpoints returning typed JSON; session persistence
+across calls within a server run.
+**Acceptance criteria:** `curl` each route and get expected shapes; add-to-cart
+then get-cart reflects the change; invalid `productId` returns a clean 4xx.
+
+## Phase 4: AI Agent Implementation (Days 9-11)
+
+**Objective:** Build the hybrid RAG + function-calling agent — the core of the
+demo — and wire it into `/api/chat`.
+
+**Suggested owner:** AI/ML engineer + backend dev (pairing recommended).
+**Depends on:** Phases 2-3. **Requires** `ANTHROPIC_API_KEY` in `.env.local`.
+
+### Task 4.1: Tool definitions
+- File: `src/lib/agent/tools.ts`
+- The 8 tools from the architecture "Agent Function Definitions": `search_products`,
+  `get_product_details`, `add_to_cart`, `navigate_to_product`,
+  `navigate_to_category`, `navigate_to_checkout`, `get_search_history`,
+  `get_marketing_recommendations`. Zod schemas for runtime validation + the raw
+  JSON schema each tool exposes to Claude. **Deviation:** Anthropic native tool
+  use, not OpenAI function calling.
+
+### Task 4.2: System prompt
+- File: `src/lib/agent/prompts.ts`
+- Persona (Omaha Steaks assistant), **grounding rules** (never invent products;
+  only reference real catalog ids — the LLM-hallucination mitigation), guidance
+  for natural marketing mentions and history-based personalization, and the
+  "no good match → offer popular alternatives" fallback phrasing.
+
+### Task 4.3: Orchestrator (tool-use loop)
+- File: `src/lib/agent/orchestrator.ts`
+- Run the Claude tool-use loop: map each tool call to the Phase 2/3 functions
+  (the "Function Router"), inject 1-2 marketing products at result position ~3-4,
+  boost ranking by search-history categories, and return
+  `{ responseText, products, action, suggestions }`.
+- Resolve fuzzy references ("the ribeye", "the middle one", "that one") from
+  conversation context before calling `add_to_cart`.
+
+### Task 4.4: Wire `/api/chat`
+- Replace the Phase 3 stub: run the orchestrator, **stream the final text**, then
+  emit the structured product/action trailer on the same stream; record the turn
+  into `searchHistory`.
+
+**Deliverables:** working agent reachable via `/api/chat`.
+**Acceptance criteria:** a node/cURL harness drives "show me steaks for grilling"
+→ relevant products + a marketing item + conversational reply; "add the ribeye"
+→ cart updated; intent routing is correct across search/details/cart/navigate/chat.
+
+## Phase 5: Frontend — Chat Interface, Cart & Navigation (Days 12-14)
+
+**Objective:** Build the conversational UI that showcases the agent: streaming
+chat with embedded product cards, a cart sidebar, and working navigation.
+
+**Suggested owner:** Frontend dev + UI/UX designer (part-time).
+**Depends on:** Phase 4 (chat route returns products/actions).
+
+### Task 5.1: Client state
+- File: `src/lib/store/useStore.ts` (Zustand)
+- Holds `sessionId`, `messages`, `cart`; actions for send/append/stream, cart
+  add/remove, and a `localStorage` cart mirror for refresh resilience.
+
+### Task 5.2: Chat components
+- Files: `src/components/chat/{ChatInterface,MessageList,MessageInput,ProductCard}.tsx`
+- Streaming render, product cards embedded in the agent's turn (image, name,
+  ★rating, price, **Add to Cart** + **View** per the architecture card design),
+  and suggested follow-up question chips.
+
+### Task 5.3: Cart UI
+- Files: `src/components/cart/{CartSidebar,CartItem}.tsx`
+- Live cart summary (count + total), quantity/remove controls, checkout button.
+
+### Task 5.4: Navigation + stub destination pages
+- Handle `action.type === 'navigate' | 'checkout'` by routing via `next/navigation`.
+- Stub pages so navigation actually lands somewhere in the demo:
+  `src/app/product/[id]/page.tsx`, `src/app/category/[id]/page.tsx`,
+  `src/app/checkout/page.tsx`.
+
+### Task 5.5: UI primitives
+- `src/components/ui/*` — small hand-rolled `button`/`card`/`badge` (Tailwind).
+  **Deviation:** lightweight primitives instead of full shadcn/ui to keep the POC lean.
+
+**Deliverables:** end-to-end browsable app.
+**Acceptance criteria:** type a query → cards render in chat → Add to Cart updates
+the sidebar → "take me to the ribeye page" / "checkout" navigate correctly; cart
+survives a page refresh.
+
+## Phase 6: Personalization & Marketing (Days 14-15)
+
+**Objective:** Make recommendations feel personal and surface marketing products
+naturally — the two "wow" behaviors in the demo script.
+
+**Suggested owner:** AI/ML engineer + frontend dev.
+**Depends on:** Phases 4-5.
+
+### Task 6.1: Search-history tracking
+- Record `{ query, timestamp, resultsShown, resultsClicked, addedToCart }` on every
+  search/click/add (in `session.ts`); cap at 10. Feed recent categories into the
+  orchestrator's ranking boost (architecture "Feature 4").
+
+### Task 6.2: Preference-aware ranking
+- Boost products whose category/tags match the session's recent history and
+  `preferences.favoriteCategories`; demo the seafood→steak→**surf & turf** cross-sell.
+
+### Task 6.3: Marketing integration
+- `get_marketing_recommendations` returns context-relevant featured items;
+  orchestrator injects 1-2 at position ~3-4 and the prompt phrases them naturally
+  ("You might also like our holiday special…"). Visibly mark them in the UI
+  (e.g. a "Featured" badge) without being intrusive.
+
+**Deliverables:** personalization + marketing live in the agent loop.
+**Acceptance criteria:** the architecture's 3 demo scenarios behave as scripted —
+BBQ discovery, seafood-history→steak with surf & turf suggestion, navigation/checkout;
+marketing items appear in most searches but never dominate.
+
+---
 
 ## Phase 7: Deployment & Demo Prep (Days 16-18)
 
