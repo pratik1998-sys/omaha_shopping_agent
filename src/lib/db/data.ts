@@ -1,0 +1,51 @@
+// Low-level data loaders for the JSON catalog + precomputed embeddings.
+// File-read (not import) so a missing embeddings.json degrades gracefully to
+// keyword search instead of breaking the build, and so scripts + the Next
+// server runtime share one code path. Results are cached per process.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Category, Product } from "../types";
+
+const root = process.cwd();
+const dataDir = join(root, "src", "data");
+
+export interface EmbeddingsFile {
+  model: string;
+  providerId: string;
+  dimensions: number;
+  normalized: boolean;
+  /** productId → embedding vector */
+  vectors: Record<string, number[]>;
+}
+
+let productsCache: Product[] | null = null;
+let categoriesCache: Category[] | null = null;
+let embeddingsCache: EmbeddingsFile | null | undefined; // undefined = not attempted
+
+export function loadProducts(): Product[] {
+  if (!productsCache) {
+    productsCache = JSON.parse(readFileSync(join(dataDir, "products.json"), "utf8")) as Product[];
+  }
+  return productsCache;
+}
+
+export function loadCategories(): Category[] {
+  if (!categoriesCache) {
+    categoriesCache = JSON.parse(readFileSync(join(dataDir, "categories.json"), "utf8")) as Category[];
+  }
+  return categoriesCache;
+}
+
+/** Returns null if embeddings.json is absent/unreadable (pre-seed) — callers fall back to keyword search. */
+export function loadEmbeddings(): EmbeddingsFile | null {
+  if (embeddingsCache === undefined) {
+    try {
+      embeddingsCache = JSON.parse(
+        readFileSync(join(dataDir, "embeddings.json"), "utf8"),
+      ) as EmbeddingsFile;
+    } catch {
+      embeddingsCache = null;
+    }
+  }
+  return embeddingsCache;
+}

@@ -8,7 +8,7 @@ Specs: [`docs/`](docs/) — `omaha_usecase.md`, `architecture_design.md`, `imple
 ⬜ todo  ·  🟡 in progress  ·  ✅ done  ·  ⏸️ blocked
 
 ## Current phase
-**Phase 1 — Data layer** ✅ done → next: **Phase 2 — Core libs** (awaiting go-ahead)
+**Phase 2 — Core libs** ✅ done → next: **Phase 3 — Agent** (awaiting go-ahead; needs `ANTHROPIC_API_KEY`)
 
 ## Phase mapping (tracker ↔ roadmap)
 
@@ -51,12 +51,14 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - [x] Placeholder imagery via `placehold.co` URLs (no binaries committed; hosts allowlisted in `next.config`)
 - [x] Verify: `npm run validate` + `npm run typecheck` pass — 50+ products, required fields, category/subcategory referential integrity, 5-10 marketing
 
-### Phase 2 — Core libs ⬜
-- [ ] `src/scripts/seed-embeddings.ts` → `src/data/embeddings.json`
-- [ ] `src/lib/db/vector.ts` (load vectors, embed query, cosine top-K, filters)
-- [ ] `src/lib/db/products.ts` (lookup / by-category / marketing pool)
-- [ ] `src/lib/db/session.ts` (cart, last-10 search history, preferences)
-- [ ] Verify: `npm run seed`; "romantic dinner" → filet/lobster/surf&turf in top results
+### Phase 2 — Core libs ✅ (built behind provider interfaces)
+- [x] `src/lib/db/embeddings.ts` — `EmbeddingProvider` interface + `LocalMiniLMProvider` (warm singleton)
+- [x] `src/lib/db/data.ts` — cached JSON loaders; embeddings.json missing → graceful null
+- [x] `src/lib/db/vector.ts` — `VectorStore` interface + `InMemoryVectorStore` (cosine top-K, filters, keyword fallback below 0.25 threshold)
+- [x] `src/scripts/seed-embeddings.ts` → `src/data/embeddings.json` (56 × 384-dim, committed)
+- [x] `src/lib/db/products.ts` (getById/byIds/byCategory, getMarketingPool, getPopular, productEmbeddingText)
+- [x] `src/lib/db/session.ts` — `SessionStore` interface + in-memory impl (cart, last-10 history, recent-categories derivation, preferences)
+- [x] Verify: `npm run typecheck` clean; `npm run seed` wrote vectors; `npm run test:search` — 6/6 checks pass incl. "romantic dinner" → filet/surf&turf and a category-filter override
 
 ### Phase 3 — Agent ⬜
 - [ ] `src/lib/agent/tools.ts` (8 tools)
@@ -106,8 +108,10 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - `npm run dev` — dev server (http://localhost:3000)
 - `npm run seed` — precompute product embeddings (Phase 2+)
 - `npm run validate` — validate catalog integrity (Phase 1+)
+- `npm run test:search` — semantic search smoke test (Phase 2+)
 - `npm run typecheck` — TS check · `npm run build` — production build
 
 ## Changelog
 - **2026-06-16** — Phase 0: scaffolded Next.js 16/React 19 project, installed deps, configured `next.config`, folder skeleton, env files, seed/typecheck scripts, created this tracker.
 - **2026-06-16** — Phase 1: domain types (`src/lib/types/index.ts`), 56-product catalog + 7 categories (`src/data/*.json`), `validate-catalog.ts` + `npm run validate`. Verified: typecheck clean, validation passes (56 products, 8 marketing).
+- **2026-06-16** — Phase 2: retrieval core behind `EmbeddingProvider`/`VectorStore`/`SessionStore` interfaces (`src/lib/db/*`), seed script wrote `embeddings.json` (56×384-dim, ~13s), `test-search.ts` + `npm run test:search`. Verified: typecheck clean, 6/6 semantic-search checks pass (incl. romantic-dinner example + category-filter override).

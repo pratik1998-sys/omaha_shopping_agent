@@ -9,6 +9,7 @@
     "lint": "eslint",
     "seed": "tsx src/scripts/seed-embeddings.ts",
     "validate": "tsx src/scripts/validate-catalog.ts",
+    "test:search": "tsx src/scripts/test-search.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
