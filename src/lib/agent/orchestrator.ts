@@ -1,0 +1,111 @@
+// Agent orchestrator: runs the Claude tool-use loop against the org gateway,
+// routes tool calls to executors, and collects UI side-channel data.
+import type Anthropic from "@anthropic-ai/sdk";
+import type { AgentAction, Product } from "../types";
+import { sessionStore } from "../db/session";
+import { getAnthropic, getModel } from "./llm";
+import { systemPrompt } from "./prompts";
+import { executeTool, toolSchemas, type ToolContext } from "./tools";
+
+const MAX_STEPS = 6;
+const MAX_TOKENS = 800;
+
+export interface AgentTurnInput {
+  message: string;
+  sessionId: string;
+  /** Prior conversation as simple text turns (most recent last). */
+  history?: { role: "user" | "assistant"; content: string }[];
+}
+
+export interface AgentResult {
+  responseText: string;
+  products: Product[];
+  action?: AgentAction;
+  suggestions: string[];
+  toolCalls: { name: string; input: unknown }[];
+}
+
+function cartSummaryText(sessionId: string): string | undefined {
+  const cart = sessionStore.getCart(sessionId);
+  if (cart.length === 0) return undefined;
+  const count = cart.reduce((n, i) => n + i.quantity, 0);
+  const total = cart.reduce((s, i) => s + i.product.price * i.quantity, 0).toFixed(2);
+  const items = cart.map((i) => `${i.quantity}× ${i.product.name}`).join(", ");
+  return `${count} item${count === 1 ? "" : "s"} ($${total}): ${items}`;
+}
+
+/** Lightweight, no-extra-LLM-call follow-up suggestions based on turn context. */
+function buildSuggestions(products: Product[], action: AgentAction | undefined, sessionId: string): string[] {
+  const out: string[] = [];
+  if (products.length > 0 && (!action || action.type === "navigate")) {
+    out.push(`Tell me more about the ${products[0].name}`);
+    out.push(`Add the ${products[0].name} to my cart`);
+  }
+  if (sessionStore.getCart(sessionId).length > 0) out.push("I'm ready to check out");
+  if (out.length < 3) out.push("What pairs well with this?");
+  return out.slice(0, 3);
+}
+
+export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
+  const ctx: ToolContext = { sessionId: input.sessionId };
+  const anthropic = getAnthropic();
+  const tools = toolSchemas();
+
+  const messages: Anthropic.MessageParam[] = [
+    ...(input.history ?? []).map((m) => ({ role: m.role, content: m.content })),
+    { role: "user", content: input.message },
+  ];
+
+  const collected: { products: Product[]; action?: AgentAction; toolCalls: { name: string; input: unknown }[] } = {
+    products: [],
+    toolCalls: [],
+  };
+  let responseText = "";
+
+  for (let step = 0; step < MAX_STEPS; step++) {
+    const response = await anthropic.messages.create({
+      model: getModel(),
+      max_tokens: MAX_TOKENS,
+      system: systemPrompt({ cartSummary: cartSummaryText(input.sessionId) }),
+      tools,
+      messages,
+    });
+
+    messages.push({ role: "assistant", content: response.content });
+
+    // Accumulate any text the model produced this step.
+    const stepText = response.content
+      .filter((b): b is Anthropic.TextBlock => b.type === "text")
+      .map((b) => b.text)
+      .join("");
+    if (stepText) responseText = stepText;
+
+    if (response.stop_reason !== "tool_use") break;
+
+    const toolUses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    const toolResults: Anthropic.ToolResultBlockParam[] = [];
+
+    for (const call of toolUses) {
+      collected.toolCalls.push({ name: call.name, input: call.input });
+      const outcome = await executeTool(call.name, call.input, ctx);
+      if (outcome.products?.length) collected.products = outcome.products; // last product-bearing call wins
+      if (outcome.action) collected.action = outcome.action;
+      toolResults.push({
+        type: "tool_result",
+        tool_use_id: call.id,
+        content: outcome.forModel,
+        is_error: outcome.isError,
+      });
+    }
+
+    messages.push({ role: "user", content: toolResults });
+  }
+
+  return {
+    responseText: responseText.trim(),
+    products: collected.products,
+    action: collected.action,
+    suggestions: buildSuggestions(collected.products, collected.action, input.sessionId),
+    toolCalls: collected.toolCalls,
+  };
+}

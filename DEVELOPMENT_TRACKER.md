@@ -8,7 +8,7 @@ Specs: [`docs/`](docs/) — `omaha_usecase.md`, `architecture_design.md`, `imple
 ⬜ todo  ·  🟡 in progress  ·  ✅ done  ·  ⏸️ blocked
 
 ## Current phase
-**Phase 2 — Core libs** ✅ done → next: **Phase 3 — Agent** (awaiting go-ahead; needs `ANTHROPIC_API_KEY`)
+**Phase 3 — Agent** ✅ done → next: **Phase 4 — API routes** (awaiting go-ahead)
 
 ## Phase mapping (tracker ↔ roadmap)
 
@@ -60,11 +60,13 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - [x] `src/lib/db/session.ts` — `SessionStore` interface + in-memory impl (cart, last-10 history, recent-categories derivation, preferences)
 - [x] Verify: `npm run typecheck` clean; `npm run seed` wrote vectors; `npm run test:search` — 6/6 checks pass incl. "romantic dinner" → filet/surf&turf and a category-filter override
 
-### Phase 3 — Agent ⬜
-- [ ] `src/lib/agent/tools.ts` (8 tools)
-- [ ] `src/lib/agent/prompts.ts` (system prompt, grounding, marketing/personalization)
-- [ ] `src/lib/agent/orchestrator.ts` (Claude Sonnet 4.6 tool-use loop, marketing injection, history boosting)
-- [ ] Verify: node harness runs a query end-to-end
+### Phase 3 — Agent ✅
+- [x] `src/lib/agent/llm.ts` — gateway client factory (`getAnthropic()`/`getModel()`, lazy singleton, Bearer auth, extra-headers); `test-llm.ts` + `npm run test:llm` — gateway verified
+- [x] `src/lib/agent/recommend.ts` — search + history-personalization boost + marketing injection (reused by API in Phase 4)
+- [x] `src/lib/agent/tools.ts` — 8 tools, Zod-validated, wired to Phase 2; `executeTool` never throws (errors → tool_result)
+- [x] `src/lib/agent/prompts.ts` — grounded system prompt (never invent products, marketing/personalization, cart-aware)
+- [x] `src/lib/agent/orchestrator.ts` — Sonnet 4.6 tool-use loop → `{ responseText, products, action, suggestions, toolCalls }`
+- [x] Verify: `npm run typecheck` clean; `npm run test:agent` — all e2e checks pass (BBQ discovery+marketing, add-to-cart, seafood→steak personalization, navigate, checkout, grounding/no-fabrication)
 
 ### Phase 4 — API routes ⬜
 - [ ] `/api/session`, `/api/chat` (streamed), `/api/products/search`, `/api/products/[id]`, `/api/cart`
@@ -92,7 +94,7 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 ## Decisions log
 | Decision | Choice |
 |---|---|
-| LLM | Claude Sonnet 4.6 (`@anthropic-ai/sdk`), `ANTHROPIC_API_KEY` |
+| LLM | Claude Sonnet 4.6 via `@anthropic-ai/sdk` through an **org Anthropic-native gateway** — `baseURL` (`ANTHROPIC_BASE_URL`) + Bearer `authToken` (`ANTHROPIC_AUTH_TOKEN`); model via `ANTHROPIC_MODEL`. Client factory: `src/lib/agent/llm.ts` (swap-one-file for direct API/Bedrock). No `sk-ant` key. |
 | Embeddings | Local Transformers.js, `Xenova/all-MiniLM-L6-v2` (384-dim) |
 | Vector store | In-memory cosine, product vectors precomputed at seed time |
 | Session/cart | In-memory keyed by sessionId + client localStorage mirror |
@@ -102,16 +104,21 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 | **Provider abstraction (scalability)** | Retrieval built behind `EmbeddingProvider`, `VectorStore`, `SessionStore` **interfaces**. POC ships local/in-memory impls; production swaps to hosted embeddings + managed ANN vector DB (pgvector/Pinecone/Qdrant) + reranker + Redis — each a single-file change. RAG+tool-calling pattern already scales (LLM only sees top-K). |
 
 ## Env vars required
-- `ANTHROPIC_API_KEY` (required from Phase 3) · `ANTHROPIC_MODEL` (default `claude-sonnet-4-6`) · `NEXT_PUBLIC_APP_URL`
+- `ANTHROPIC_BASE_URL` (gateway root; SDK calls `${baseURL}/v1/messages`) · `ANTHROPIC_AUTH_TOKEN` (Bearer; secret) · `ANTHROPIC_MODEL` (default `claude-sonnet-4-6`) · `ANTHROPIC_EXTRA_HEADERS` (optional JSON) · `NEXT_PUBLIC_APP_URL`
+- ⚠️ Do **not** set `ANTHROPIC_API_KEY` in gateway mode (API rejects key + token together).
 
 ## How to run / verify
 - `npm run dev` — dev server (http://localhost:3000)
 - `npm run seed` — precompute product embeddings (Phase 2+)
 - `npm run validate` — validate catalog integrity (Phase 1+)
 - `npm run test:search` — semantic search smoke test (Phase 2+)
+- `npm run test:llm` — gateway connectivity smoke test (Phase 3+)
+- `npm run test:agent` — agent end-to-end scenarios (Phase 3+; live gateway)
 - `npm run typecheck` — TS check · `npm run build` — production build
 
 ## Changelog
 - **2026-06-16** — Phase 0: scaffolded Next.js 16/React 19 project, installed deps, configured `next.config`, folder skeleton, env files, seed/typecheck scripts, created this tracker.
 - **2026-06-16** — Phase 1: domain types (`src/lib/types/index.ts`), 56-product catalog + 7 categories (`src/data/*.json`), `validate-catalog.ts` + `npm run validate`. Verified: typecheck clean, validation passes (56 products, 8 marketing).
 - **2026-06-16** — Phase 2: retrieval core behind `EmbeddingProvider`/`VectorStore`/`SessionStore` interfaces (`src/lib/db/*`), seed script wrote `embeddings.json` (56×384-dim, ~13s), `test-search.ts` + `npm run test:search`. Verified: typecheck clean, 6/6 semantic-search checks pass (incl. romantic-dinner example + category-filter override).
+- **2026-06-16** — Phase 3 (LLM integration): `src/lib/agent/llm.ts` gateway client factory (Anthropic-native gateway, Bearer auth), `.env` switched to `ANTHROPIC_BASE_URL`/`ANTHROPIC_AUTH_TOKEN`, `test-llm.ts` + `npm run test:llm`. Verified: live gateway call OK (served `claude-sonnet-4-6`, "pong").
+- **2026-06-19** — Phase 3 (agent): `recommend.ts`, `tools.ts` (8 tools), `prompts.ts`, `orchestrator.ts` + `test-agent.ts`/`npm run test:agent`. Verified end-to-end on the live gateway: discovery+marketing, add-to-cart, seafood→steak personalization, product navigation, checkout, and grounded refusal (no fabrication).
