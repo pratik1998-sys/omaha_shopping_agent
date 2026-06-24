@@ -5,7 +5,13 @@
  * served model. Verifies baseURL + Bearer auth + model id before the agent is built.
  */
 import { join } from "node:path";
-import { getAnthropic, getModel } from "../lib/agent/llm";
+import { getAnthropic, getBaseURL, getModel } from "../lib/agent/llm";
+
+// Capture OS-environment values BEFORE loading .env.local. Node's env-file loader
+// does NOT override variables already set in the shell — so if these are set,
+// they win over .env.local (a common "works in one shell, 404 in another" cause).
+const osBaseURL = process.env.ANTHROPIC_BASE_URL;
+const osModel = process.env.ANTHROPIC_MODEL;
 
 // Node's built-in .env loader (Node 20.12+). The Next server loads .env.local
 // automatically; tsx scripts do not, so we load it here before constructing the client.
@@ -17,7 +23,16 @@ try {
 }
 
 async function main() {
+  if (osBaseURL) {
+    console.warn(`⚠️  ANTHROPIC_BASE_URL is set in your OS environment ("${osBaseURL}") and OVERRIDES .env.local.`);
+    console.warn("    Unset it so .env.local is the single source of truth (PowerShell: Remove-Item Env:ANTHROPIC_BASE_URL).");
+  }
+  if (osModel) console.warn(`⚠️  ANTHROPIC_MODEL is set in your OS environment ("${osModel}") and OVERRIDES .env.local.`);
+
   const model = getModel();
+  const baseURL = getBaseURL();
+  console.log(`Resolved base URL: ${baseURL}`);
+  console.log(`Target endpoint:   ${baseURL}/v1/messages`);
   console.log(`Pinging gateway with model "${model}"…`);
   const anthropic = getAnthropic();
 

@@ -22,6 +22,26 @@ export function getModel(): string {
   return process.env.ANTHROPIC_MODEL?.trim() || DEFAULT_MODEL;
 }
 
+/**
+ * Resolve + normalize the gateway base URL. The SDK always appends
+ * `/v1/messages`, so a base URL ending in `/v1` (or `/`) produces a doubled
+ * `/v1/v1/messages` → 404. We strip a trailing slash and a trailing `/v1` so
+ * both `https://host/ica` and `https://host/ica/v1` resolve correctly.
+ */
+export function getBaseURL(): string {
+  const raw = process.env.ANTHROPIC_BASE_URL?.trim();
+  if (!raw) {
+    throw new Error(
+      "ANTHROPIC_BASE_URL is not set. Point it at your gateway root (the SDK calls `${ANTHROPIC_BASE_URL}/v1/messages`).",
+    );
+  }
+  const normalized = raw.replace(/\/+$/, "").replace(/\/v1$/, "");
+  if (normalized !== raw) {
+    console.warn(`[llm] Normalized ANTHROPIC_BASE_URL "${raw}" → "${normalized}" (SDK appends /v1/messages).`);
+  }
+  return normalized;
+}
+
 function parseExtraHeaders(): Record<string, string> | undefined {
   const raw = process.env.ANTHROPIC_EXTRA_HEADERS?.trim();
   if (!raw) return undefined;
@@ -37,14 +57,9 @@ function parseExtraHeaders(): Record<string, string> | undefined {
 export function getAnthropic(): Anthropic {
   if (client) return client;
 
-  const baseURL = process.env.ANTHROPIC_BASE_URL?.trim();
+  const baseURL = getBaseURL();
   const authToken = process.env.ANTHROPIC_AUTH_TOKEN?.trim();
 
-  if (!baseURL) {
-    throw new Error(
-      "ANTHROPIC_BASE_URL is not set. Point it at your gateway root (the SDK calls `${ANTHROPIC_BASE_URL}/v1/messages`).",
-    );
-  }
   if (!authToken) {
     throw new Error(
       "ANTHROPIC_AUTH_TOKEN is not set. Provide the gateway Bearer token (sent as `Authorization: Bearer <token>`).",

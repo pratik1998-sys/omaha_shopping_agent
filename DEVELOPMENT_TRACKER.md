@@ -61,7 +61,7 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - [x] Verify: `npm run typecheck` clean; `npm run seed` wrote vectors; `npm run test:search` — 6/6 checks pass incl. "romantic dinner" → filet/surf&turf and a category-filter override
 
 ### Phase 3 — Agent ✅
-- [x] `src/lib/agent/llm.ts` — gateway client factory (`getAnthropic()`/`getModel()`, lazy singleton, Bearer auth, extra-headers); `test-llm.ts` + `npm run test:llm` — gateway verified
+- [x] `src/lib/agent/llm.ts` — gateway client factory (`getAnthropic()`/`getModel()`, lazy singleton, Bearer auth,  extra-headers); `test-llm.ts` + `npm run test:llm` — gateway verified
 - [x] `src/lib/agent/recommend.ts` — search + history-personalization boost + marketing injection (reused by API in Phase 4)
 - [x] `src/lib/agent/tools.ts` — 8 tools, Zod-validated, wired to Phase 2; `executeTool` never throws (errors → tool_result)
 - [x] `src/lib/agent/prompts.ts` — grounded system prompt (never invent products, marketing/personalization, cart-aware)
@@ -122,3 +122,4 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - **2026-06-16** — Phase 2: retrieval core behind `EmbeddingProvider`/`VectorStore`/`SessionStore` interfaces (`src/lib/db/*`), seed script wrote `embeddings.json` (56×384-dim, ~13s), `test-search.ts` + `npm run test:search`. Verified: typecheck clean, 6/6 semantic-search checks pass (incl. romantic-dinner example + category-filter override).
 - **2026-06-16** — Phase 3 (LLM integration): `src/lib/agent/llm.ts` gateway client factory (Anthropic-native gateway, Bearer auth), `.env` switched to `ANTHROPIC_BASE_URL`/`ANTHROPIC_AUTH_TOKEN`, `test-llm.ts` + `npm run test:llm`. Verified: live gateway call OK (served `claude-sonnet-4-6`, "pong").
 - **2026-06-19** — Phase 3 (agent): `recommend.ts`, `tools.ts` (8 tools), `prompts.ts`, `orchestrator.ts` + `test-agent.ts`/`npm run test:agent`. Verified end-to-end on the live gateway: discovery+marketing, add-to-cart, seafood→steak personalization, product navigation, checkout, and grounded refusal (no fabrication).
+- **2026-06-19** — Gateway debug: gateway is **LiteLLM**; correct `ANTHROPIC_BASE_URL` = `https://api.nextgen-beta.ica.ibm.com/ica` (**no `/v1`** — SDK appends `/v1/messages`; a trailing `/v1` caused doubled-path 404s). `llm.ts` now normalizes the base URL (strips trailing `/v1`+slash) and `test-llm.ts` warns when OS env vars override `.env.local` (Node's env-file loader does not override existing shell vars). Fixed `.env.local` base + replaced an invalid token with the valid gateway key.
