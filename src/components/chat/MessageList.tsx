@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { ProductCard } from "@/components/chat/ProductCard";
+import { trace } from "@/lib/debug";
 import { useStore, type ChatMessage } from "@/lib/store/useStore";
 import { cn } from "@/lib/utils";
 
@@ -108,6 +109,13 @@ export function MessageList() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isStreaming]);
+
+  // Trace the final hop: products painted into the UI.
+  const lastMsg = messages[messages.length - 1];
+  const renderedProducts = lastMsg?.role === "assistant" ? lastMsg.products?.length ?? 0 : 0;
+  useEffect(() => {
+    if (renderedProducts > 0) trace("ui", "13. rendered product cards", { count: renderedProducts });
+  }, [renderedProducts]);
 
   const last = messages[messages.length - 1];
   const showSuggestions = !isStreaming && last?.role === "assistant" && last.suggestions && last.suggestions.length > 0;

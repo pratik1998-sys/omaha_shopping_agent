@@ -3,6 +3,7 @@
 "use client";
 import { nanoid } from "nanoid";
 import { create } from "zustand";
+import { trace } from "@/lib/debug";
 import type { CartItem, Product } from "@/lib/types";
 
 const SESSION_KEY = "omaha_session_id";
@@ -94,6 +95,8 @@ export const useStore = create<StoreState>((set, get) => ({
       .slice(-10)
       .map((m) => ({ role: m.role, content: m.content }));
 
+    trace("store", "1. send() → POST /api/chat", { query: trimmed, sessionId: get().sessionId, historyTurns: history.length });
+
     set((s) => ({
       messages: [...s.messages, userMsg, { id: assistantId, role: "assistant", content: "" }],
       isStreaming: true,
@@ -115,6 +118,8 @@ export const useStore = create<StoreState>((set, get) => ({
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
+      let firstText = true;
+      trace("store", "8. stream opened ← /api/chat");
 
       while (true) {
         const { done, value } = await reader.read();
@@ -128,15 +133,27 @@ export const useStore = create<StoreState>((set, get) => ({
           const evt = JSON.parse(line);
           switch (evt.type) {
             case "start":
+              trace("store", "9. event:start", { sessionId: evt.sessionId });
               if (evt.sessionId && evt.sessionId !== get().sessionId) {
                 set({ sessionId: evt.sessionId });
                 if (typeof window !== "undefined") window.localStorage.setItem(SESSION_KEY, evt.sessionId);
               }
               break;
             case "text":
+              if (firstText) {
+                trace("store", "10. first text delta arriving");
+                firstText = false;
+              }
               patchAssistant({ content: (get().messages.find((m) => m.id === assistantId)?.content ?? "") + evt.delta });
               break;
             case "meta":
+              trace("store", "11. event:meta", {
+                products: evt.products?.length ?? 0,
+                productNames: (evt.products ?? []).map((p: Product) => p.name),
+                action: evt.action?.type ?? null,
+                cartCount: evt.cart?.count,
+                suggestions: evt.suggestions?.length ?? 0,
+              });
               patchAssistant({ products: evt.products, suggestions: evt.suggestions });
               if (evt.cart) get().setCart(evt.cart);
               if (evt.action && (evt.action.type === "navigate" || evt.action.type === "checkout")) {
@@ -144,7 +161,11 @@ export const useStore = create<StoreState>((set, get) => ({
               }
               break;
             case "error":
+              trace("store", "event:error", { message: evt.message });
               patchAssistant({ content: evt.message, isError: true });
+              break;
+            case "done":
+              trace("store", "12. event:done — stream complete");
               break;
           }
         }

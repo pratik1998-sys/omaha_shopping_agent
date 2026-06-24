@@ -4,6 +4,7 @@
 import type { Product } from "../types";
 import { getMarketingPool, getPopular } from "../db/products";
 import { sessionStore } from "../db/session";
+import { trace } from "../debug";
 import { vectorStore, type ProductFilters } from "../db/vector";
 
 export type RecReason = "match" | "personalized" | "marketing" | "popular";
@@ -31,7 +32,13 @@ export async function recommendProducts(
   opts: RecommendOptions = {},
 ): Promise<Recommendation[]> {
   const limit = opts.limit ?? 6;
+  trace("recommend", "4a. recommendProducts()", { query, filters: opts.filters, limit });
   const scored = await vectorStore.search(query, { filters: opts.filters, k: limit });
+  trace("recommend", "4b. vectorStore.search →", {
+    count: scored.length,
+    method: scored[0]?.method,
+    top: scored.slice(0, 3).map((s) => `${s.product.name} (${s.score.toFixed(3)})`),
+  });
   const recentCategories = opts.sessionId ? sessionStore.getRecentCategories(opts.sessionId) : [];
 
   let recs: Recommendation[];
@@ -63,5 +70,10 @@ export async function recommendProducts(
     recs.splice(Math.min(MARKETING_SLOT, recs.length), 0, { product: promo, reason: "marketing", score: 0 });
   }
 
+  trace("recommend", "4c. final recs", {
+    count: recs.length,
+    reasons: recs.reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.reason]: (acc[r.reason] ?? 0) + 1 }), {}),
+    names: recs.map((r) => r.product.name),
+  });
   return recs;
 }

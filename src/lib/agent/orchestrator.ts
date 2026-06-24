@@ -3,6 +3,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { AgentAction, Product } from "../types";
 import { sessionStore } from "../db/session";
+import { trace } from "../debug";
 import { getAnthropic, getModel } from "./llm";
 import { systemPrompt } from "./prompts";
 import { executeTool, toolSchemas, type ToolContext } from "./tools";
@@ -62,7 +63,10 @@ export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
   };
   let responseText = "";
 
+  trace("agent", "3. runAgent() start", { message: input.message, sessionId: input.sessionId });
+
   for (let step = 0; step < MAX_STEPS; step++) {
+    trace("agent", `3.${step}a → LLM request`, { step, messages: messages.length, model: getModel() });
     const response = await anthropic.messages.create({
       model: getModel(),
       max_tokens: MAX_TOKENS,
@@ -70,6 +74,9 @@ export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
       tools,
       messages,
     });
+
+    const toolUseNames = response.content.filter((b) => b.type === "tool_use").map((b) => (b as Anthropic.ToolUseBlock).name);
+    trace("agent", `3.${step}b ← LLM response`, { step, stop_reason: response.stop_reason, toolCalls: toolUseNames });
 
     messages.push({ role: "assistant", content: response.content });
 
@@ -107,6 +114,12 @@ export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
 
     messages.push({ role: "user", content: toolResults });
   }
+
+  trace("agent", "5. loop complete", {
+    products: collected.products.length,
+    action: collected.action?.type ?? null,
+    tools: collected.toolCalls.map((t) => t.name),
+  });
 
   return {
     responseText: responseText.trim(),

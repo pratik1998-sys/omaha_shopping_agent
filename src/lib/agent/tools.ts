@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { AgentAction, Product } from "../types";
 import { getCategoryById, getMarketingPool, getProductById } from "../db/products";
 import { sessionStore } from "../db/session";
+import { trace } from "../debug";
 import { recommendProducts } from "./recommend";
 
 export interface ToolContext {
@@ -273,7 +274,14 @@ export async function executeTool(name: string, input: unknown, ctx: ToolContext
   const tool = TOOLS_BY_NAME.get(name);
   if (!tool) return { forModel: `Unknown tool "${name}".`, isError: true };
   try {
-    return await tool.run(input, ctx);
+    trace("tools", `4. execute ${name}`, input);
+    const outcome = await tool.run(input, ctx);
+    trace("tools", `4. → ${name} done`, {
+      products: outcome.products?.length ?? 0,
+      action: outcome.action?.type ?? null,
+      isError: outcome.isError ?? false,
+    });
+    return outcome;
   } catch (err) {
     if (err instanceof z.ZodError) {
       return { forModel: `Invalid arguments for ${name}: ${err.issues.map((i) => i.message).join("; ")}`, isError: true };

@@ -12,6 +12,7 @@
 import { cartSnapshot } from "@/lib/api/cart";
 import { runAgent } from "@/lib/agent/orchestrator";
 import { sessionStore } from "@/lib/db/session";
+import { trace } from "@/lib/debug";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
 
   const session = sessionStore.getOrCreate(body.sessionId);
   const history = Array.isArray(body.history) ? body.history.slice(-10) : undefined;
+  trace("api/chat", "2. POST received", { message, sessionId: session.sessionId, historyTurns: history?.length ?? 0 });
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -46,6 +48,12 @@ export async function POST(req: Request) {
         send({ type: "start", sessionId: session.sessionId });
 
         const result = await runAgent({ message, sessionId: session.sessionId, history });
+        trace("api/chat", "6. agent result", {
+          textLen: result.responseText.length,
+          products: result.products.length,
+          action: result.action?.type ?? null,
+          tools: result.toolCalls.map((t) => t.name),
+        });
 
         // Stream the reply in small word-grouped chunks for a typing feel.
         const text = result.responseText || "Here's what I found.";
@@ -70,6 +78,7 @@ export async function POST(req: Request) {
           cart: cartSnapshot(session.sessionId),
         });
         send({ type: "done" });
+        trace("api/chat", "7. streamed meta + done");
       } catch (err) {
         console.error("[/api/chat] agent error:", err);
         send({
