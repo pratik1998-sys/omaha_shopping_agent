@@ -1,0 +1,93 @@
+// Chat endpoint — runs the agent and streams the result as newline-delimited
+// JSON (NDJSON). Event shapes (one JSON object per line):
+//   { "type": "start",  "sessionId": "..." }
+//   { "type": "text",   "delta": "..." }            (repeated — the reply, chunked)
+//   { "type": "meta",   "products": [...], "action": {...}|null, "suggestions": [...], "cart": {...} }
+//   { "type": "error",  "message": "..." }
+//   { "type": "done" }
+//
+// The tool-use loop runs to completion (tool calls are fast/local); we then
+// stream the final natural-language answer in chunks for a typing feel, and send
+// products/action/suggestions as a trailer.
+import { cartSnapshot } from "@/lib/api/cart";
+import { runAgent } from "@/lib/agent/orchestrator";
+import { sessionStore } from "@/lib/db/session";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+interface ChatBody {
+  message?: string;
+  sessionId?: string;
+  history?: { role: "user" | "assistant"; content: string }[];
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function POST(req: Request) {
+  let body: ChatBody;
+  try {
+    body = (await req.json()) as ChatBody;
+  } catch {
+    return Response.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const message = body.message?.trim();
+  if (!message) return Response.json({ error: "Missing 'message'." }, { status: 400 });
+
+  const session = sessionStore.getOrCreate(body.sessionId);
+  const history = Array.isArray(body.history) ? body.history.slice(-10) : undefined;
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (obj: unknown) => controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
+      try {
+        send({ type: "start", sessionId: session.sessionId });
+
+        const result = await runAgent({ message, sessionId: session.sessionId, history });
+
+        // Stream the reply in small word-grouped chunks for a typing feel.
+        const text = result.responseText || "Here's what I found.";
+        const tokens = text.split(/(\s+)/);
+        let buf = "";
+        for (const t of tokens) {
+          buf += t;
+          if (buf.length >= 16) {
+            send({ type: "text", delta: buf });
+            buf = "";
+            await sleep(10);
+          }
+        }
+        if (buf) send({ type: "text", delta: buf });
+
+        send({
+          type: "meta",
+          products: result.products,
+          action: result.action ?? null,
+          suggestions: result.suggestions,
+          toolCalls: result.toolCalls.map((t) => t.name),
+          cart: cartSnapshot(session.sessionId),
+        });
+        send({ type: "done" });
+      } catch (err) {
+        console.error("[/api/chat] agent error:", err);
+        send({
+          type: "error",
+          message: "Sorry — I had trouble reaching the assistant just now. Please try again.",
+        });
+        send({ type: "done" });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-store, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

@@ -88,7 +88,14 @@ export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
     for (const call of toolUses) {
       collected.toolCalls.push({ name: call.name, input: call.input });
       const outcome = await executeTool(call.name, call.input, ctx);
-      if (outcome.products?.length) collected.products = outcome.products; // last product-bearing call wins
+      // Accumulate products across tool calls in order, de-duped by id, so the
+      // UI cards reflect everything surfaced this turn (search results first,
+      // then any extra featured/detail items) rather than just the last call.
+      if (outcome.products?.length) {
+        for (const p of outcome.products) {
+          if (!collected.products.some((x) => x.id === p.id)) collected.products.push(p);
+        }
+      }
       if (outcome.action) collected.action = outcome.action;
       toolResults.push({
         type: "tool_result",
@@ -103,7 +110,7 @@ export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
 
   return {
     responseText: responseText.trim(),
-    products: collected.products,
+    products: collected.products.slice(0, 8),
     action: collected.action,
     suggestions: buildSuggestions(collected.products, collected.action, input.sessionId),
     toolCalls: collected.toolCalls,

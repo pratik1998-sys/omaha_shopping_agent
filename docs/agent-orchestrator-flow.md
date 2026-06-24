@@ -34,7 +34,7 @@ You ──message──▶ runAgent
 | Field | Source |
 |---|---|
 | `responseText` | The last text block Claude produced (the conversational reply). |
-| `products` | Side-channel from the last product-bearing tool call → renders as cards. |
+| `products` | Side-channel: products surfaced this turn, accumulated + de-duped across tool calls (search-first) → renders as cards (capped at 8). |
 | `action` | Side-channel `navigate` / `add_to_cart` / `checkout` → drives a UI side effect. |
 | `suggestions` | Heuristic follow-up chips — **no extra LLM call** (`buildSuggestions`). |
 | `toolCalls` | Full list of `{name, input}` — for debugging/observability. |
