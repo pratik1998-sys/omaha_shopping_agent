@@ -72,6 +72,7 @@ export async function POST(req: Request) {
         send({
           type: "meta",
           products: result.products,
+          reasons: result.productReasons,
           action: result.action ?? null,
           suggestions: result.suggestions,
           toolCalls: result.toolCalls.map((t) => t.name),

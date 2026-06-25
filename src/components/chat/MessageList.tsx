@@ -60,7 +60,7 @@ function MessageBubble({ message, streaming }: { message: ChatMessage; streaming
       {message.products && message.products.length > 0 && (
         <div className="mt-2 flex w-full gap-2.5 overflow-x-auto pb-2">
           {message.products.map((p) => (
-            <ProductCard key={p.id} product={p} />
+            <ProductCard key={p.id} product={p} reason={message.productReasons?.[p.id]} />
           ))}
         </div>
       )}

@@ -13,6 +13,8 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   products?: Product[];
+  /** id → why it was surfaced ("personalized" | "marketing" | "match" | "popular"). */
+  productReasons?: Record<string, string>;
   suggestions?: string[];
   isError?: boolean;
 }
@@ -154,7 +156,7 @@ export const useStore = create<StoreState>((set, get) => ({
                 cartCount: evt.cart?.count,
                 suggestions: evt.suggestions?.length ?? 0,
               });
-              patchAssistant({ products: evt.products, suggestions: evt.suggestions });
+              patchAssistant({ products: evt.products, productReasons: evt.reasons, suggestions: evt.suggestions });
               if (evt.cart) get().setCart(evt.cart);
               if (evt.action && (evt.action.type === "navigate" || evt.action.type === "checkout")) {
                 set({ pendingNav: evt.action.payload?.path ?? null });

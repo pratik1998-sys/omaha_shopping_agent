@@ -1,12 +1,13 @@
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 
-type Tone = "featured" | "bestseller" | "new" | "neutral";
+type Tone = "featured" | "bestseller" | "new" | "personalized" | "neutral";
 
 const tones: Record<Tone, string> = {
   featured: "bg-amber-100 text-amber-800",
   bestseller: "bg-red-100 text-red-800",
   new: "bg-emerald-100 text-emerald-800",
+  personalized: "bg-indigo-100 text-indigo-800",
   neutral: "bg-neutral-100 text-neutral-600",
 };
 

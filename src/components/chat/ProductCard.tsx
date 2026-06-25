@@ -8,15 +8,25 @@ import { useStore } from "@/lib/store/useStore";
 import type { Product } from "@/lib/types";
 import { cn, formatPrice } from "@/lib/utils";
 
-export function ProductCard({ product, className }: { product: Product; className?: string }) {
+export function ProductCard({
+  product,
+  reason,
+  className,
+}: {
+  product: Product;
+  reason?: string;
+  className?: string;
+}) {
   const router = useRouter();
   const addToCart = useStore((s) => s.addToCart);
+  const isPersonalized = reason === "personalized";
 
   return (
     <div className={cn("flex w-44 shrink-0 flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white", className)}>
       <div className="relative h-28 w-full bg-neutral-100">
         <Image src={product.imageUrl} alt={product.name} fill sizes="176px" className="object-cover" />
-        <div className="absolute left-1 top-1 flex flex-col gap-1">
+        <div className="absolute left-1 top-1 flex flex-col items-start gap-1">
+          {isPersonalized && <Badge tone="personalized">Picked for you</Badge>}
           {product.isMarketingFeatured && <Badge tone="featured">Featured</Badge>}
           {product.isBestseller && <Badge tone="bestseller">Bestseller</Badge>}
           {product.isNewArrival && <Badge tone="new">New</Badge>}

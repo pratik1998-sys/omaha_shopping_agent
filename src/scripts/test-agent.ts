@@ -5,6 +5,9 @@
 import { join } from "node:path";
 import { nanoid } from "nanoid";
 import { runAgent, type AgentResult } from "../lib/agent/orchestrator";
+import { recommendProducts } from "../lib/agent/recommend";
+import { getProductsByCategory } from "../lib/db/products";
+import { sessionStore } from "../lib/db/session";
 
 const loadEnvFile = (process as unknown as { loadEnvFile?: (p?: string) => void }).loadEnvFile;
 try {
@@ -71,6 +74,20 @@ async function main() {
   const r6 = await runAgent({ sessionId: nanoid(), message: "do you sell live unicorns?" });
   show("S4 grounding (no fabrication)", r6);
   assert(r6.responseText.length > 0, "expected a graceful response");
+
+  // Scenario 5 — personalization reason (deterministic, LLM-free): after a
+  // seafood search, re-searching within seafood should mark results "personalized".
+  const ps = nanoid();
+  const seafoodIds = getProductsByCategory("seafood").slice(0, 5).map((p) => p.id);
+  sessionStore.recordSearch(ps, { query: "seafood", resultsShown: seafoodIds, resultsClicked: [], addedToCart: [] });
+  const recs = await recommendProducts("lobster and shrimp", { sessionId: ps, limit: 6 });
+  const reasons = recs.reduce<Record<string, number>>((m, r) => ({ ...m, [r.reason]: (m[r.reason] ?? 0) + 1 }), {});
+  const marketingInjected = recs.some((r) => r.reason === "marketing");
+  console.log("\n━━ S5 personalization + marketing (engine)");
+  console.log(`  reasons: ${JSON.stringify(reasons)}`);
+  console.log(`  cards: ${recs.map((r) => `${r.product.name}[${r.reason}]`).join(", ")}`);
+  assert(recs.some((r) => r.reason === "personalized"), "expected at least one 'personalized' result after seafood history");
+  assert(marketingInjected, "expected a 'marketing' item injected into results");
 
   if (failures) {
     console.error(`\n❌ ${failures} assertion(s) failed.`);

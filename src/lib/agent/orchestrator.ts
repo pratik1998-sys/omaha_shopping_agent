@@ -7,6 +7,7 @@ import { trace } from "../debug";
 import { getAnthropic, getModel } from "./llm";
 import { systemPrompt } from "./prompts";
 import { executeTool, toolSchemas, type ToolContext } from "./tools";
+import type { RecReason } from "./recommend";
 
 const MAX_STEPS = 6;
 const MAX_TOKENS = 800;
@@ -21,6 +22,8 @@ export interface AgentTurnInput {
 export interface AgentResult {
   responseText: string;
   products: Product[];
+  /** Why each surfaced product was shown (id → reason), for UI badges. */
+  productReasons: Record<string, RecReason>;
   action?: AgentAction;
   suggestions: string[];
   toolCalls: { name: string; input: unknown }[];
@@ -57,8 +60,14 @@ export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
     { role: "user", content: input.message },
   ];
 
-  const collected: { products: Product[]; action?: AgentAction; toolCalls: { name: string; input: unknown }[] } = {
+  const collected: {
+    products: Product[];
+    reasons: Record<string, RecReason>;
+    action?: AgentAction;
+    toolCalls: { name: string; input: unknown }[];
+  } = {
     products: [],
+    reasons: {},
     toolCalls: [],
   };
   let responseText = "";
@@ -101,6 +110,9 @@ export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
       if (outcome.products?.length) {
         for (const p of outcome.products) {
           if (!collected.products.some((x) => x.id === p.id)) collected.products.push(p);
+          // First reason for an id wins (search 'match'/'personalized' before a later 'marketing' dup).
+          const reason = outcome.productReasons?.[p.id];
+          if (reason && !collected.reasons[p.id]) collected.reasons[p.id] = reason;
         }
       }
       if (outcome.action) collected.action = outcome.action;
@@ -124,6 +136,7 @@ export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
   return {
     responseText: responseText.trim(),
     products: collected.products.slice(0, 8),
+    productReasons: collected.reasons,
     action: collected.action,
     suggestions: buildSuggestions(collected.products, collected.action, input.sessionId),
     toolCalls: collected.toolCalls,

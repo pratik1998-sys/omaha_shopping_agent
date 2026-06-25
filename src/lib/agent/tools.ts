@@ -9,7 +9,7 @@ import type { AgentAction, Product } from "../types";
 import { getCategoryById, getMarketingPool, getProductById } from "../db/products";
 import { sessionStore } from "../db/session";
 import { trace } from "../debug";
-import { recommendProducts } from "./recommend";
+import { recommendProducts, type RecReason } from "./recommend";
 
 export interface ToolContext {
   sessionId: string;
@@ -19,6 +19,8 @@ export interface ToolOutcome {
   forModel: string;
   isError?: boolean;
   products?: Product[];
+  /** Why each product was surfaced (id → reason), for UI badges. */
+  productReasons?: Record<string, RecReason>;
   action?: AgentAction;
 }
 
@@ -94,7 +96,8 @@ const searchProducts: AgentTool = {
     if (products.length === 0) {
       return { forModel: JSON.stringify({ results: [], note: "No products found." }) };
     }
-    return { forModel: JSON.stringify({ results: recs.map((r) => brief(r.product, { reason: r.reason })) }), products };
+    const productReasons = Object.fromEntries(recs.map((r) => [r.product.id, r.reason]));
+    return { forModel: JSON.stringify({ results: recs.map((r) => brief(r.product, { reason: r.reason })) }), products, productReasons };
   },
 };
 
@@ -247,6 +250,7 @@ const getMarketingRecommendations: AgentTool = {
     return {
       forModel: JSON.stringify({ featured: pool.map((p) => brief(p, { isMarketingFeatured: true })) }),
       products: pool,
+      productReasons: Object.fromEntries(pool.map((p) => [p.id, "marketing" as RecReason])),
     };
   },
 };
