@@ -12,6 +12,7 @@
     "test:search": "tsx src/scripts/test-search.ts",
     "test:llm": "tsx src/scripts/test-llm.ts",
     "test:agent": "tsx src/scripts/test-agent.ts",
+    "test:e2e": "tsx src/scripts/test-e2e.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

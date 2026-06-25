@@ -71,6 +71,10 @@ export function getAnthropic(): Anthropic {
     authToken, // → Authorization: Bearer <token>
     defaultHeaders: parseExtraHeaders(),
     maxRetries: 2,
+    // Per-request ceiling so a hung/slow gateway surfaces as a graceful error
+    // (the /api/chat route catches it and emits an error event) instead of
+    // leaving the chat spinning indefinitely.
+    timeout: 60_000,
   });
   return client;
 }

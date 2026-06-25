@@ -8,7 +8,7 @@ Specs: [`docs/`](docs/) — `omaha_usecase.md`, `architecture_design.md`, `imple
 ⬜ todo  ·  🟡 in progress  ·  ✅ done  ·  ⏸️ blocked
 
 ## Current phase
-**Phase 6 — Personalization & marketing** ✅ done → next: **Phase 7 — Testing & refinement** (awaiting go-ahead)
+**Phase 7 — Testing & refinement** ✅ done → next: **Phase 8 — Deploy & demo prep** (awaiting go-ahead)
 
 ## Phase mapping (tracker ↔ roadmap)
 
@@ -91,9 +91,12 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - [x] `ProductCard` badges: "Picked for you" (personalized, indigo) + existing "Featured" (marketing/featured); new `personalized` Badge tone
 - [x] Verify: `npm run typecheck` + `npm run build` clean; `npm run test:agent` — all e2e scenarios pass plus new **S5** deterministic engine check (seafood history → re-search seafood = 5 personalized + 1 marketing injected + 1 match)
 
-### Phase 7 — Testing & refinement ⬜
-- [ ] Run roadmap's 5 e2e scenarios, error handling, popular-fallback, loading states
-- [ ] Verify: all pass, no console errors, <2s typical latency
+### Phase 7 — Testing & refinement ✅
+- [x] `test-e2e.ts` (`npm run test:e2e`) — edge/resilience: empty-result→popular fallback, invalid product ref→graceful tool error, unknown tool→graceful error, marketing visibility; + latency timing
+- [x] Hardening: `llm.ts` 60s request timeout (hung gateway → graceful error event, not infinite spinner); confirmed `MessageInput` locks send while streaming
+- [x] API error paths verified via curl: chat (no/empty/invalid body)→400, search (no q / bad category)→400, cart (no sid)→400 / (bad product)→404, product not found→404, valid→200
+- [x] Latency measured: full agent turns ~2.5-6.4s (gateway round-trips); local vector search sub-ms; streamed UI keeps perceived latency low — documented honestly (doc's <2s = the search step)
+- [x] Verify: `npm run test:agent` (5 scenarios) + `npm run test:e2e` (edge+latency) pass; `npm run typecheck` + `npm run build` clean
 
 ### Phase 8 — Deploy & demo prep ⬜
 - [ ] `README.md`, `demo_script.md`, Vercel deploy + env vars, post-deploy checklist
@@ -123,6 +126,7 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - `npm run test:search` — semantic search smoke test (Phase 2+)
 - `npm run test:llm` — gateway connectivity smoke test (Phase 3+)
 - `npm run test:agent` — agent end-to-end scenarios (Phase 3+; live gateway)
+- `npm run test:e2e` — edge/resilience + latency timing (Phase 7+; live gateway)
 - `npm run typecheck` — TS check · `npm run build` — production build
 
 ## Changelog
@@ -137,6 +141,4 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - **2026-06-24** — Phase 5 bugfix: agent-driven navigation (checkout/product/category) never fired — the nav `useEffect` called `clearPendingNav()` synchronously, re-running the effect whose cleanup `clearTimeout`'d the pending `router.push`. Moved the clear inside the timeout callback. ([ChatInterface.tsx](src/components/chat/ChatInterface.tsx))
 - **2026-06-25** — Phase 5 verified in-browser by user: streaming chat, cards, add-to-cart, navigation, images all working. Added gated end-to-end tracer (`src/lib/debug.ts`, `NEXT_PUBLIC_TRACE`) and fixed the placehold.co SVG issue (`images.unoptimized`).
 - **2026-06-25** — Phase 6 (personalization & marketing): surfaced recommendation `reason` end-to-end (recommend → tools `productReasons` → orchestrator → `/api/chat` meta → store → `ProductCard`), added "Picked for you" badge + `personalized` Badge tone. Verified: typecheck + build clean; `test:agent` all pass incl. new S5 engine check (5 personalized + 1 marketing).
-
-
-
+- **2026-06-25** — Phase 7 (testing & refinement): `test-e2e.ts` + `npm run test:e2e` (empty→popular fallback, invalid-ref/unknown-tool graceful errors, marketing visibility, latency). Hardened `llm.ts` with a 60s request timeout. Verified all API error codes (400/404/200) via curl; build + typecheck + both test scripts clean. Latency ~2.5-6.4s/turn (gateway). **Phase 7 complete.**

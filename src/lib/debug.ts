@@ -4,7 +4,7 @@
 // (scopes "api/chat"/"agent"/"tools"/"recommend") appear in the TERMINAL.
 // Flip NEXT_PUBLIC_TRACE to "0" (and restart) to silence all of it.
 
-const ENABLED = process.env.NEXT_PUBLIC_TRACE === "0";
+const ENABLED = process.env.NEXT_PUBLIC_TRACE === "1";
 
 export function trace(scope: string, message: string, data?: unknown): void {
   if (!ENABLED) return;
