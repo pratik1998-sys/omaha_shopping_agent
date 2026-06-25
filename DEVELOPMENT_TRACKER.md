@@ -8,7 +8,7 @@ Specs: [`docs/`](docs/) — `omaha_usecase.md`, `architecture_design.md`, `imple
 ⬜ todo  ·  🟡 in progress  ·  ✅ done  ·  ⏸️ blocked
 
 ## Current phase
-**Phase 5 — Frontend** ✅ built & verified (build + SSR smoke) → next: **Phase 6 — Personalization & marketing** (awaiting go-ahead). Recommend a manual browser click-through of the live chat flow.
+**Phase 5 — Frontend** ✅ done (build + SSR smoke + manual browser click-through) → next: **Phase 6 — Personalization & marketing** (awaiting go-ahead)
 
 ## Phase mapping (tracker ↔ roadmap)
 
@@ -83,7 +83,7 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - [x] Stub pages: `product/[id]` (details + add to cart), `category/[id]` (grid), `checkout` (cart + place-order demo); `page.tsx`/`layout.tsx`
 - [x] Tightened system prompt: cards render products → agent keeps text short
 - [x] Verify: `npm run typecheck` + `npm run build` clean (10 routes); dev SSR smoke — `/`, `/product/[id]`, `/category/[id]`, `/checkout` → 200, bad product → 404
-- [ ] Manual: browser click-through of streaming chat + cart + navigation (needs a browser; APIs already verified in Phase 4)
+- [x] Manual: browser click-through verified (2026-06-25) — streaming chat, product cards, add-to-cart drawer, agent-driven navigation (checkout/product/category), images all working as expected
 
 ### Phase 6 — Personalization & marketing ⬜
 - [ ] Search-history tracking on every search, preference/category boosting, NL marketing mentions
@@ -129,7 +129,11 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - **2026-06-16** — Phase 2: retrieval core behind `EmbeddingProvider`/`VectorStore`/`SessionStore` interfaces (`src/lib/db/*`), seed script wrote `embeddings.json` (56×384-dim, ~13s), `test-search.ts` + `npm run test:search`. Verified: typecheck clean, 6/6 semantic-search checks pass (incl. romantic-dinner example + category-filter override).
 - **2026-06-16** — Phase 3 (LLM integration): `src/lib/agent/llm.ts` gateway client factory (Anthropic-native gateway, Bearer auth), `.env` switched to `ANTHROPIC_BASE_URL`/`ANTHROPIC_AUTH_TOKEN`, `test-llm.ts` + `npm run test:llm`. Verified: live gateway call OK (served `claude-sonnet-4-6`, "pong").
 - **2026-06-19** — Phase 3 (agent): `recommend.ts`, `tools.ts` (8 tools), `prompts.ts`, `orchestrator.ts` + `test-agent.ts`/`npm run test:agent`. Verified end-to-end on the live gateway: discovery+marketing, add-to-cart, seafood→steak personalization, product navigation, checkout, and grounded refusal (no fabrication).
-- **2026-06-19** — Phase 5 bugfix: agent-driven navigation (checkout/product/category) never fired — the nav `useEffect` called `clearPendingNav()` synchronously, re-running the effect whose cleanup `clearTimeout`'d the pending `router.push`. Moved the clear inside the timeout callback. ([ChatInterface.tsx](src/components/chat/ChatInterface.tsx))
-- **2026-06-19** — Phase 5 (frontend): Zustand store (NDJSON stream consumer + cart + nav), chat UI (`ChatInterface`/`MessageList`/`MessageInput`/`ProductCard`), cart drawer (`CartSidebar`/`CartItem`), stub pages (`product/[id]`, `category/[id]`, `checkout`), UI primitives, markdown-lite renderer; prompt tightened so cards carry the products. Verified: typecheck + build clean (10 routes), SSR smoke of all pages. Browser click-through still recommended.
-- **2026-06-19** — Phase 4 (API routes): `src/lib/api/cart.ts` + `/api/{session,products/search,products/[id],cart,chat}`. `/api/chat` streams NDJSON via `runAgent`. Orchestrator now accumulates+dedupes products (search-first, cap 8). Verified by curling every route against the dev server (incl. streamed chat + cart persistence); typecheck clean.
-- **2026-06-19** — Gateway debug: gateway is **LiteLLM**; correct `ANTHROPIC_BASE_URL` = `https://api.nextgen-beta.ica.ibm.com/ica` (**no `/v1`** — SDK appends `/v1/messages`; a trailing `/v1` caused doubled-path 404s). `llm.ts` now normalizes the base URL (strips trailing `/v1`+slash) and `test-llm.ts` warns when OS env vars override `.env.local` (Node's env-file loader does not override existing shell vars). Fixed `.env.local` base + replaced an invalid token with the valid gateway key.
+- **2026-06-24** — Phase 3 Agent Gateway debug: gateway is **LiteLLM**; correct `ANTHROPIC_BASE_URL` = `https://api.nextgen-beta.ica.ibm.com/ica` (**no `/v1`** — SDK appends `/v1/messages`; a trailing `/v1` caused doubled-path 404s). `llm.ts` now normalizes the base URL (strips trailing `/v1`+slash) and `test-llm.ts` warns when OS env vars override `.env.local` (Node's env-file loader does not override existing shell vars). Fixed `.env.local` base + replaced an invalid token with the valid gateway key.
+- **2026-06-24** — Phase 4 (API routes): `src/lib/api/cart.ts` + `/api/{session,products/search,products/[id],cart,chat}`. `/api/chat` streams NDJSON via `runAgent`. Orchestrator now accumulates+dedupes products (search-first, cap 8). Verified by curling every route against the dev server (incl. streamed chat + cart persistence); typecheck clean.
+- **2026-06-24** — Phase 5 (frontend): Zustand store (NDJSON stream consumer + cart + nav), chat UI (`ChatInterface`/`MessageList`/`MessageInput`/`ProductCard`), cart drawer (`CartSidebar`/`CartItem`), stub pages (`product/[id]`, `category/[id]`, `checkout`), UI primitives, markdown-lite renderer; prompt tightened so cards carry the products. Verified: typecheck + build clean (10 routes), SSR smoke of all pages. Browser click-through still recommended.
+- **2026-06-24** — Phase 5 bugfix: agent-driven navigation (checkout/product/category) never fired — the nav `useEffect` called `clearPendingNav()` synchronously, re-running the effect whose cleanup `clearTimeout`'d the pending `router.push`. Moved the clear inside the timeout callback. ([ChatInterface.tsx](src/components/chat/ChatInterface.tsx))
+- **2026-06-25** — Phase 5 verified in-browser by user: streaming chat, cards, add-to-cart, navigation, images all working. Added gated end-to-end tracer (`src/lib/debug.ts`, `NEXT_PUBLIC_TRACE`) and fixed the placehold.co SVG issue (`images.unoptimized`). **Phase 5 complete.**
+
+
+
