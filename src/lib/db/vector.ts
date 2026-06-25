@@ -102,18 +102,25 @@ class InMemoryVectorStore implements VectorStore {
 
     const embeddings = loadEmbeddings();
     if (embeddings) {
-      const [queryVec] = await this.provider.embed([query]);
-      const scored: ScoredProduct[] = [];
-      for (const p of candidates) {
-        const vec = embeddings.vectors[p.id];
-        if (!vec) continue;
-        scored.push({ product: p, score: dot(queryVec, vec), method: "vector" });
-      }
-      scored.sort((a, b) => b.score - a.score);
-      // Trust the semantic results only if the top match clears the threshold;
-      // otherwise the query is off-distribution → use the lexical fallback.
-      if (scored.length > 0 && scored[0].score >= SIM_THRESHOLD) {
-        return scored.filter((s) => s.score >= SIM_THRESHOLD).slice(0, k);
+      try {
+        const [queryVec] = await this.provider.embed([query]);
+        const scored: ScoredProduct[] = [];
+        for (const p of candidates) {
+          const vec = embeddings.vectors[p.id];
+          if (!vec) continue;
+          scored.push({ product: p, score: dot(queryVec, vec), method: "vector" });
+        }
+        scored.sort((a, b) => b.score - a.score);
+        // Trust the semantic results only if the top match clears the threshold;
+        // otherwise the query is off-distribution → use the lexical fallback.
+        if (scored.length > 0 && scored[0].score >= SIM_THRESHOLD) {
+          return scored.filter((s) => s.score >= SIM_THRESHOLD).slice(0, k);
+        }
+      } catch (err) {
+        // Embedding the query failed (e.g. the local model couldn't load in a
+        // constrained serverless runtime). Degrade gracefully to keyword search
+        // rather than failing the request — product vectors stay unused this call.
+        console.warn("[vector] query embedding failed; falling back to keyword search:", err);
       }
     }
 

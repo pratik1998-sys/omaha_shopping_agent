@@ -16,6 +16,9 @@ import { trace } from "@/lib/debug";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Agent turns make 1-3 gateway round-trips (+ possible cold-start model load),
+// so allow more than the default serverless budget.
+export const maxDuration = 60;
 
 interface ChatBody {
   message?: string;

@@ -8,7 +8,7 @@ Specs: [`docs/`](docs/) — `omaha_usecase.md`, `architecture_design.md`, `imple
 ⬜ todo  ·  🟡 in progress  ·  ✅ done  ·  ⏸️ blocked
 
 ## Current phase
-**Phase 7 — Testing & refinement** ✅ done → next: **Phase 8 — Deploy & demo prep** (awaiting go-ahead)
+**Phase 8 — Deploy & demo prep** 🟡 deploy-ready (code + docs done; serverless-hardened) → **awaiting user to run the Vercel deploy** + verify production URL
 
 ## Phase mapping (tracker ↔ roadmap)
 
@@ -98,10 +98,13 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - [x] Latency measured: full agent turns ~2.5-6.4s (gateway round-trips); local vector search sub-ms; streamed UI keeps perceived latency low — documented honestly (doc's <2s = the search step)
 - [x] Verify: `npm run test:agent` (5 scenarios) + `npm run test:e2e` (edge+latency) pass; `npm run typecheck` + `npm run build` clean
 
-### Phase 8 — Deploy & demo prep ⬜
-- [ ] `README.md`, `demo_script.md`, Vercel deploy + env vars, post-deploy checklist
-- [ ] Decide Vercel embeddings strategy (vector vs hybrid fallback) — see risk
-- [ ] Verify: production URL works end-to-end
+### Phase 8 — Deploy & demo prep 🟡
+- [x] `README.md` (setup/env/scripts/layout/deploy + post-deploy checklist + known limits)
+- [x] `docs/demo_script.md` (5 scenarios + presenter warm-up + safety notes)
+- [x] **Embeddings-on-Vercel decision: semantic with graceful keyword fallback.** `vector.ts` now falls back to keyword search if query embedding fails in the serverless runtime; Transformers cache → `/tmp` on Vercel (`embeddings.ts`); `/api/chat` `maxDuration = 60`
+- [x] Verify: `npm run typecheck` + `npm run build` clean (10 routes)
+- [ ] **USER STEP:** run the Vercel deploy (`vercel` CLI or dashboard) + set env vars (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`)
+- [ ] **USER STEP:** verify production URL end-to-end (post-deploy checklist in README)
 
 ## Decisions log
 | Decision | Choice |
@@ -141,4 +144,5 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - **2026-06-24** — Phase 5 bugfix: agent-driven navigation (checkout/product/category) never fired — the nav `useEffect` called `clearPendingNav()` synchronously, re-running the effect whose cleanup `clearTimeout`'d the pending `router.push`. Moved the clear inside the timeout callback. ([ChatInterface.tsx](src/components/chat/ChatInterface.tsx))
 - **2026-06-25** — Phase 5 verified in-browser by user: streaming chat, cards, add-to-cart, navigation, images all working. Added gated end-to-end tracer (`src/lib/debug.ts`, `NEXT_PUBLIC_TRACE`) and fixed the placehold.co SVG issue (`images.unoptimized`).
 - **2026-06-25** — Phase 6 (personalization & marketing): surfaced recommendation `reason` end-to-end (recommend → tools `productReasons` → orchestrator → `/api/chat` meta → store → `ProductCard`), added "Picked for you" badge + `personalized` Badge tone. Verified: typecheck + build clean; `test:agent` all pass incl. new S5 engine check (5 personalized + 1 marketing).
-- **2026-06-25** — Phase 7 (testing & refinement): `test-e2e.ts` + `npm run test:e2e` (empty→popular fallback, invalid-ref/unknown-tool graceful errors, marketing visibility, latency). Hardened `llm.ts` with a 60s request timeout. Verified all API error codes (400/404/200) via curl; build + typecheck + both test scripts clean. Latency ~2.5-6.4s/turn (gateway). **Phase 7 complete.**
+- **2026-06-25** — Phase 7 (testing & refinement): `test-e2e.ts` + `npm run test:e2e` (empty→popular fallback, invalid-ref/unknown-tool graceful errors, marketing visibility, latency). Hardened `llm.ts` with a 60s request timeout. Verified all API error codes (400/404/200) via curl; build + typecheck + both test scripts clean. Latency ~2.5-6.4s/turn (gateway).
+- **2026-06-25** — Phase 8 (deploy prep): `README.md` + `docs/demo_script.md`; serverless-hardened for Vercel — query-embedding failure → keyword fallback (`vector.ts`), Transformers cache → `/tmp` on Vercel (`embeddings.ts`), `/api/chat` `maxDuration=60`. Build + typecheck clean. Code/docs deploy-ready; **actual Vercel deploy + prod verification pending (user step — needs Vercel login)**.

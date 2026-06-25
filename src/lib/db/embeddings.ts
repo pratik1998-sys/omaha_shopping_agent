@@ -4,7 +4,16 @@
 // hosted embedding model in production (Voyage / OpenAI / Cohere), add a new
 // class implementing EmbeddingProvider and swap the exported `embeddingProvider`
 // — nothing else in the codebase changes. See DEVELOPMENT_TRACKER decisions log.
-import { pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { env, pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
+
+// Vercel's serverless filesystem is read-only except for /tmp. Point the model
+// cache there so a runtime model download (cold start) can be written/reused.
+// (Locally, the default in-package cache is used.)
+if (process.env.VERCEL) {
+  env.cacheDir = join(tmpdir(), "transformers-cache");
+}
 
 export interface EmbeddingProvider {
   /** Stable id stamped into embeddings.json so we can detect provider drift. */
