@@ -47,6 +47,8 @@ npm run dev                  # http://localhost:3000
 | `ANTHROPIC_AUTH_TOKEN` | yes | Sent as `Authorization: Bearer <token>`. Secret — never commit. |
 | `ANTHROPIC_MODEL` | no | Model id (default `claude-sonnet-4-6`). |
 | `ANTHROPIC_EXTRA_HEADERS` | no | JSON of extra headers for tenant/project routing. |
+| `UPSTASH_VECTOR_REST_URL` | no | Upstash Vector index REST URL. When set, search uses the hosted vector DB instead of the local model (**required for Vercel**). |
+| `UPSTASH_VECTOR_REST_TOKEN` | no | Upstash Vector REST token. |
 | `NEXT_PUBLIC_APP_URL` | no | Base URL for navigation links (set to the deployed URL in prod). |
 | `NEXT_PUBLIC_TRACE` | no | `1` to print end-to-end data-flow traces (browser + terminal); `0` to silence. |
 
@@ -100,6 +102,8 @@ vercel                   # first run: link/create the project, accept defaults
 vercel env add ANTHROPIC_BASE_URL
 vercel env add ANTHROPIC_AUTH_TOKEN
 vercel env add ANTHROPIC_MODEL
+vercel env add UPSTASH_VECTOR_REST_URL      # required on Vercel (hosted search)
+vercel env add UPSTASH_VECTOR_REST_TOKEN
 # optional: NEXT_PUBLIC_APP_URL (set to your vercel URL), NEXT_PUBLIC_TRACE=0
 vercel --prod            # deploy to production
 ```

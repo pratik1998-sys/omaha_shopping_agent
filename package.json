@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "tsx src/scripts/seed-embeddings.ts",
+    "migrate:upstash": "tsx src/scripts/migrate-upstash.ts",
     "validate": "tsx src/scripts/validate-catalog.ts",
     "test:search": "tsx src/scripts/test-search.ts",
     "test:llm": "tsx src/scripts/test-llm.ts",
@@ -18,6 +19,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.2",
     "@huggingface/transformers": "^4.2.0",
+    "@upstash/vector": "^1.2.3",
     "clsx": "^2.1.1",
     "lucide-react": "^1.18.0",
     "nanoid": "^5.1.11",

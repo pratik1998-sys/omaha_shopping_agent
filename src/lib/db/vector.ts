@@ -10,6 +10,7 @@ import type { Product } from "../types";
 import { loadEmbeddings } from "./data";
 import { embeddingProvider, type EmbeddingProvider } from "./embeddings";
 import { getAllProducts, getCategoryById } from "./products";
+import { upstashVectorStore } from "./vector-upstash";
 
 export interface ProductFilters {
   category?: string;
@@ -128,5 +129,11 @@ class InMemoryVectorStore implements VectorStore {
   }
 }
 
-/** Process-wide singleton. Swap this line to change vector backends. */
-export const vectorStore: VectorStore = new InMemoryVectorStore(embeddingProvider);
+/**
+ * Process-wide singleton — the production swap point.
+ * If Upstash Vector is configured (env present), use the hosted ANN store; else
+ * fall back to the local in-memory MiniLM store (zero-setup local dev).
+ */
+export const vectorStore: VectorStore = process.env.UPSTASH_VECTOR_REST_URL
+  ? upstashVectorStore
+  : new InMemoryVectorStore(embeddingProvider);

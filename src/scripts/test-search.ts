@@ -5,9 +5,19 @@
  * Asserts the architecture's headline example — "romantic dinner" should surface
  * filet / lobster / surf & turf — plus a few intent-based and filtered queries.
  */
-import { vectorStore } from "../lib/db/vector";
+import { join } from "node:path";
+import type { SearchOptions } from "../lib/db/vector";
 
-const CASES: { query: string; expectSomeOf?: string[]; opts?: Parameters<typeof vectorStore.search>[1] }[] = [
+// Load .env.local BEFORE importing vector.ts — the store (Upstash vs local) is
+// selected at module-eval time from UPSTASH_VECTOR_REST_URL, so env must be set first.
+const loadEnvFile = (process as unknown as { loadEnvFile?: (p?: string) => void }).loadEnvFile;
+try {
+  loadEnvFile?.(join(process.cwd(), ".env.local"));
+} catch {
+  /* fall back to local in-memory store */
+}
+
+const CASES: { query: string; expectSomeOf?: string[]; opts?: SearchOptions }[] = [
   { query: "something for a romantic dinner", expectSomeOf: ["filet", "lobster", "surf"] },
   { query: "best steaks for a bbq party for a crowd", expectSomeOf: ["grill master", "bbq", "burger", "ribeye"] },
   { query: "quick healthy weeknight dinner", expectSomeOf: ["salmon", "chicken", "mahi"] },
@@ -17,6 +27,9 @@ const CASES: { query: string; expectSomeOf?: string[]; opts?: Parameters<typeof 
 ];
 
 async function main() {
+  // Dynamic import so the store selection reads env loaded above.
+  const { vectorStore } = await import("../lib/db/vector");
+  console.log(`Store: ${process.env.UPSTASH_VECTOR_REST_URL ? "Upstash Vector (hosted)" : "in-memory MiniLM (local)"}`);
   let failures = 0;
   for (const c of CASES) {
     const results = await vectorStore.search(c.query, { k: 5, ...c.opts });
