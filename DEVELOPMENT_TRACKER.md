@@ -8,7 +8,7 @@ Specs: [`docs/`](docs/) — `omaha_usecase.md`, `architecture_design.md`, `imple
 ⬜ todo  ·  🟡 in progress  ·  ✅ done  ·  ⏸️ blocked
 
 ## Current phase
-**Phase 8 — Deploy & demo prep** 🟡 deploy-ready (code + docs done; serverless-hardened) → **awaiting user to run the Vercel deploy** + verify production URL
+**✅ POC COMPLETE + scaled.** Phases 0-8 shipped to Vercel; retrieval on Upstash Vector (8b). **Phase 8c:** catalog scaled to **1,000 products** and migrated to Upstash — semantic search + latency verified at scale (avg ~480ms, p50 ~430ms). **Remaining: redeploy so prod ships the enlarged catalog file.**
 
 ## Phase mapping (tracker ↔ roadmap)
 
@@ -103,8 +103,8 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - [x] `docs/demo_script.md` (5 scenarios + presenter warm-up + safety notes)
 - [x] **Embeddings-on-Vercel decision: semantic with graceful keyword fallback.** `vector.ts` now falls back to keyword search if query embedding fails in the serverless runtime; Transformers cache → `/tmp` on Vercel (`embeddings.ts`); `/api/chat` `maxDuration = 60`
 - [x] Verify: `npm run typecheck` + `npm run build` clean (10 routes)
-- [ ] **USER STEP:** run the Vercel deploy (`vercel` CLI or dashboard) + set env vars (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`)
-- [ ] **USER STEP:** verify production URL end-to-end (post-deploy checklist in README)
+- [x] **Deployed to Vercel** + env vars set (`ANTHROPIC_*` + `UPSTASH_VECTOR_*`); retrieval on Upstash so the function is under the size limit
+- [x] **Production verified end-to-end** (2026-07-09) — chat/cards/cart/navigation working; Upstash query count rising confirms live hosted search
 
 ## Decisions log
 | Decision | Choice |
@@ -150,3 +150,5 @@ the roadmap is ordered for **team hand-off** (API before agent). Same deliverabl
 - **2026-06-25** — Phase 8 deploy fix: Vercel `/api/chat` 500 — `libonnxruntime.so.1: cannot open shared object file`. Root cause: Next traced onnxruntime-node's `.node` binding but not the native `.so`, and `@huggingface/transformers` was imported at module-load time (so it crashed the route before the keyword fallback). Fix: (1) **lazy** dynamic import of transformers inside `embeddings.ts` `load()` (type-only import at top) so failures are catchable → keyword fallback; (2) `outputFileTracingIncludes` bundles `onnxruntime-node/bin/**` into the chat + search functions; (3) `onnxruntime-node` added to `serverExternalPackages`. Build + typecheck + `test:search` clean locally.
 - **2026-07-09** — Phase 8b verified: Upstash index created (`openai/text-embedding-3-small`, dense, cosine). `npm run migrate:upstash` upserted 56; `npm run test:search` all pass via **Upstash** (scores ~0.72-0.86, metadata category filter clean); dev-server `/api/products/search` confirmed Next runtime uses Upstash (semantic + marketing injection + filter). **Remaining: add `UPSTASH_VECTOR_*` to Vercel + redeploy.**
 - **2026-07-09** — Phase 8b (hosted vector DB): integrated **Upstash Vector** behind the `VectorStore` interface — `vector-upstash.ts` (`UpstashVectorStore`, query-by-text + metadata filters), `migrate-upstash.ts` (`npm run migrate:upstash`), env-based selection in `vector.ts`, env/README updated, `test-search.ts` loads env + reports active store. Typecheck + build clean.
+- **2026-07-09** — Phase 8c (scale test): `generate-catalog.ts` (deterministic, seeded) produced **944 SKUs** → `products.generated.json` (1.2MB); `data.ts` concatenates curated + generated (→ 1,000). `validate` now checks the combined catalog (1,000 valid, marketing still 8). `migrate-upstash.ts` (batch 50) upserted all **1,000** to Upstash. New `bench-search.ts`. Verified: relevance holds amid 1,000 distractors (semantic — "wagyu"→wagyu cuts, "grass-fed"→grass-fed), latency avg ~480ms / p50 ~430ms; typecheck + build clean. **Redeploy to ship the enlarged catalog to prod.**
+- **2026-07-09** — 🚀 **Shipped.** Redeployed to Vercel with `UPSTASH_VECTOR_*` env vars; production verified end-to-end (live hosted vector search confirmed by rising Upstash query counts). All phases 0-8 complete.

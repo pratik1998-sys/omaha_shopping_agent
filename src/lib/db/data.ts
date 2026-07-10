@@ -24,7 +24,15 @@ let embeddingsCache: EmbeddingsFile | null | undefined; // undefined = not attem
 
 export function loadProducts(): Product[] {
   if (!productsCache) {
-    productsCache = JSON.parse(readFileSync(join(dataDir, "products.json"), "utf8")) as Product[];
+    const curated = JSON.parse(readFileSync(join(dataDir, "products.json"), "utf8")) as Product[];
+    // Additive scale: append generated SKUs if present (Phase 8c). Absent → 56 curated only.
+    let generated: Product[] = [];
+    try {
+      generated = JSON.parse(readFileSync(join(dataDir, "products.generated.json"), "utf8")) as Product[];
+    } catch {
+      generated = [];
+    }
+    productsCache = [...curated, ...generated];
   }
   return productsCache;
 }

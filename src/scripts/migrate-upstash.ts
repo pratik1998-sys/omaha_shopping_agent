@@ -49,11 +49,12 @@ async function main() {
   }));
 
   console.log(`Upserting ${vectors.length} products (Upstash embeds each server-side)…`);
-  const BATCH = 10;
+  const BATCH = 50;
   for (let i = 0; i < vectors.length; i += BATCH) {
     const batch = vectors.slice(i, i + BATCH);
     await index.upsert(batch);
     console.log(`  ${Math.min(i + BATCH, vectors.length)}/${vectors.length}`);
+    if (i + BATCH < vectors.length) await new Promise((r) => setTimeout(r, 150)); // gentle pacing
   }
 
   const info = await index.info();

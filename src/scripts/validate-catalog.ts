@@ -6,17 +6,12 @@
  * (every product.category exists, subcategory is declared), and the POC targets
  * (50+ products, 5-10 marketing-featured, all 7 categories populated).
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import type { Category, Product } from "../lib/types/index.ts";
+import { getAllProducts, getCategories } from "../lib/db/products";
 
-const root = process.cwd();
-const products = JSON.parse(
-  readFileSync(join(root, "src/data/products.json"), "utf8"),
-) as Product[];
-const categories = JSON.parse(
-  readFileSync(join(root, "src/data/categories.json"), "utf8"),
-) as Category[];
+// Validate the full runtime catalog (curated products.json + any generated
+// products.generated.json), exactly what the app loads.
+const products = getAllProducts();
+const categories = getCategories();
 
 const errors: string[] = [];
 const ids = new Set<string>();
