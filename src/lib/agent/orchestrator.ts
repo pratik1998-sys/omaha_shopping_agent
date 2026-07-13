@@ -5,12 +5,15 @@ import type { AgentAction, Product } from "../types";
 import { sessionStore } from "../db/session";
 import { trace } from "../debug";
 import { getAnthropic, getModel } from "./llm";
+import { orderProductsByMention } from "./order";
 import { systemPrompt } from "./prompts";
 import { executeTool, toolSchemas, type ToolContext } from "./tools";
 import type { RecReason } from "./recommend";
 
 const MAX_STEPS = 6;
 const MAX_TOKENS = 800;
+/** Max product cards surfaced to the UI grid per turn. */
+const MAX_PRODUCTS = 10;
 
 export interface AgentTurnInput {
   message: string;
@@ -127,18 +130,34 @@ export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
     messages.push({ role: "user", content: toolResults });
   }
 
+  // Re-order the surfaced products to follow the order the model names them in
+  // its reply (main → sides → dessert, etc.), so the grid matches the prose.
+  // Named items float to the top and survive the cap; un-named items trail.
+  const ordered = orderProductsByMention(collected.products, responseText);
+  const shown = ordered.slice(0, MAX_PRODUCTS);
+
+  // Per-turn breakdown of where each shown card came from (search match,
+  // history-personalized, injected marketing, popular fallback; "other" =
+  // a product surfaced via detail/cart/nav, which carries no search reason).
+  const sources = shown.reduce<Record<string, number>>((acc, p) => {
+    const r = collected.reasons[p.id] ?? "other";
+    acc[r] = (acc[r] ?? 0) + 1;
+    return acc;
+  }, {});
+
   trace("agent", "5. loop complete", {
-    products: collected.products.length,
+    products: shown.length,
+    sources,
     action: collected.action?.type ?? null,
     tools: collected.toolCalls.map((t) => t.name),
   });
 
   return {
     responseText: responseText.trim(),
-    products: collected.products.slice(0, 8),
+    products: shown,
     productReasons: collected.reasons,
     action: collected.action,
-    suggestions: buildSuggestions(collected.products, collected.action, input.sessionId),
+    suggestions: buildSuggestions(ordered, collected.action, input.sessionId),
     toolCalls: collected.toolCalls,
   };
 }

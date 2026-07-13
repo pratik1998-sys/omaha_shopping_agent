@@ -75,7 +75,7 @@ const searchProducts: AgentTool = {
       category: { type: "string", enum: [...CATEGORY_IDS], description: "Optional category filter" },
       minPrice: { type: "number", description: "Optional minimum price" },
       maxPrice: { type: "number", description: "Optional maximum price" },
-      limit: { type: "number", description: "Max results (default 6)" },
+      limit: { type: "number", description: "Max results (default 9)" },
     },
     required: ["query"],
   },
@@ -84,7 +84,9 @@ const searchProducts: AgentTool = {
     const recs = await recommendProducts(query, {
       sessionId: ctx.sessionId,
       filters: { category, minPrice, maxPrice, inStockOnly: true },
-      limit: limit ?? 6,
+      // Default high enough that one search + the injected marketing item fills
+      // the ~10-card grid; the model may still override (schema caps at 12).
+      limit: limit ?? 9,
     });
     const products = recs.map((r) => r.product);
     sessionStore.recordSearch(ctx.sessionId, {

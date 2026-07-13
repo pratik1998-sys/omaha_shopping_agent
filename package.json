@@ -12,6 +12,7 @@
     "migrate:upstash": "tsx src/scripts/migrate-upstash.ts",
     "validate": "tsx src/scripts/validate-catalog.ts",
     "test:search": "tsx src/scripts/test-search.ts",
+    "test:order": "tsx src/scripts/test-order.ts",
     "bench:search": "tsx src/scripts/bench-search.ts",
     "test:llm": "tsx src/scripts/test-llm.ts",
     "test:agent": "tsx src/scripts/test-agent.ts",
