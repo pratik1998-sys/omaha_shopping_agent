@@ -2920,15 +2920,15 @@
   },
   {
     "id": "gen_00073",
-    "name": "Steakhouse Steakhouse Burgers 12-Pack",
+    "name": "Steakhouse Burgers 12-Pack",
     "category": "beef",
     "subcategory": "Ground Beef",
-    "description": "Steakhouse steakhouse burgers, 12-pack — premium beef from Omaha Steaks.",
-    "longDescription": "Our steakhouse steakhouse burgers is hand-selected for quality and flavor. Perfect for bbq party and backyard cookout. Flash-frozen at peak freshness and delivered to your door.",
+    "description": "steakhouse burgers, 12-pack — premium beef from Omaha Steaks.",
+    "longDescription": "Our steakhouse burgers is hand-selected for quality and flavor. Perfect for bbq party and backyard cookout. Flash-frozen at peak freshness and delivered to your door.",
     "price": 72.99,
-    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Steakhouse%20Burgers%2012-Pack",
+    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Burgers%2012-Pack",
     "images": [
-      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Steakhouse%20Burgers%2012-Pack"
+      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Burgers%2012-Pack"
     ],
     "tags": [
       "ground beef",
@@ -3526,15 +3526,15 @@
   },
   {
     "id": "gen_00088",
-    "name": "Steakhouse Steakhouse Burgers 8-Pack",
+    "name": "Steakhouse Burgers 8-Pack",
     "category": "beef",
     "subcategory": "Ground Beef",
-    "description": "Steakhouse steakhouse burgers, 8-pack — premium beef from Omaha Steaks.",
-    "longDescription": "Our steakhouse steakhouse burgers is hand-selected for quality and flavor. Perfect for bbq party and backyard cookout. Flash-frozen at peak freshness and delivered to your door.",
+    "description": "steakhouse burgers, 8-pack — premium beef from Omaha Steaks.",
+    "longDescription": "Our steakhouse burgers is hand-selected for quality and flavor. Perfect for bbq party and backyard cookout. Flash-frozen at peak freshness and delivered to your door.",
     "price": 48.99,
-    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Steakhouse%20Burgers%208-Pack",
+    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Burgers%208-Pack",
     "images": [
-      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Steakhouse%20Burgers%208-Pack"
+      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Burgers%208-Pack"
     ],
     "tags": [
       "ground beef",
@@ -5918,15 +5918,15 @@
   },
   {
     "id": "gen_00148",
-    "name": "Belgian Chocolate Chocolate Lava Cakes 8-Pack",
+    "name": "Belgian Chocolate Lava Cakes 8-Pack",
     "category": "sides",
     "subcategory": "Desserts",
-    "description": "Belgian Chocolate chocolate lava cakes, 8-pack — premium sides & appetizers from Omaha Steaks.",
-    "longDescription": "Our belgian chocolate chocolate lava cakes is hand-selected for quality and flavor. Perfect for dessert and dinner party. Flash-frozen at peak freshness and delivered to your door.",
+    "description": "Belgian chocolate lava cakes, 8-pack — premium sides & appetizers from Omaha Steaks.",
+    "longDescription": "Our belgian chocolate lava cakes is hand-selected for quality and flavor. Perfect for dessert and dinner party. Flash-frozen at peak freshness and delivered to your door.",
     "price": 57.99,
-    "imageUrl": "https://placehold.co/600x400/6B8E3A/FFFFFF?text=Belgian%20Chocolate%20Chocolate%20Lava%20Cakes%208-Pack",
+    "imageUrl": "https://placehold.co/600x400/6B8E3A/FFFFFF?text=Belgian%20Chocolate%20Lava%20Cakes%208-Pack",
     "images": [
-      "https://placehold.co/600x400/6B8E3A/FFFFFF?text=Belgian%20Chocolate%20Chocolate%20Lava%20Cakes%208-Pack"
+      "https://placehold.co/600x400/6B8E3A/FFFFFF?text=Belgian%20Chocolate%20Lava%20Cakes%208-Pack"
     ],
     "tags": [
       "dessert",
@@ -7673,15 +7673,15 @@
   },
   {
     "id": "gen_00191",
-    "name": "Steakhouse Steakhouse Burgers 16-Pack",
+    "name": "Steakhouse Burgers 16-Pack",
     "category": "beef",
     "subcategory": "Ground Beef",
-    "description": "Steakhouse steakhouse burgers, 16-pack — premium beef from Omaha Steaks.",
-    "longDescription": "Our steakhouse steakhouse burgers is hand-selected for quality and flavor. Perfect for bbq party and backyard cookout. Flash-frozen at peak freshness and delivered to your door.",
+    "description": "steakhouse burgers, 16-pack — premium beef from Omaha Steaks.",
+    "longDescription": "Our steakhouse burgers is hand-selected for quality and flavor. Perfect for bbq party and backyard cookout. Flash-frozen at peak freshness and delivered to your door.",
     "price": 96.99,
-    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Steakhouse%20Burgers%2016-Pack",
+    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Burgers%2016-Pack",
     "images": [
-      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Steakhouse%20Burgers%2016-Pack"
+      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Steakhouse%20Burgers%2016-Pack"
     ],
     "tags": [
       "ground beef",
@@ -7948,15 +7948,15 @@
   },
   {
     "id": "gen_00198",
-    "name": "Wild Gulf Gulf Shrimp 2 lb",
+    "name": "Wild Gulf Shrimp 2 lb",
     "category": "seafood",
     "subcategory": "Shrimp",
-    "description": "Wild Gulf gulf shrimp, 2 lb — premium seafood from Omaha Steaks.",
-    "longDescription": "Our wild gulf gulf shrimp is hand-selected for quality and flavor. Perfect for party appetizer and dinner party. Flash-frozen at peak freshness and delivered to your door.",
+    "description": "Wild gulf shrimp, 2 lb — premium seafood from Omaha Steaks.",
+    "longDescription": "Our wild gulf shrimp is hand-selected for quality and flavor. Perfect for party appetizer and dinner party. Flash-frozen at peak freshness and delivered to your door.",
     "price": 44.99,
-    "imageUrl": "https://placehold.co/600x400/2E6F8B/FFFFFF?text=Wild%20Gulf%20Gulf%20Shrimp%202%20lb",
+    "imageUrl": "https://placehold.co/600x400/2E6F8B/FFFFFF?text=Wild%20Gulf%20Shrimp%202%20lb",
     "images": [
-      "https://placehold.co/600x400/2E6F8B/FFFFFF?text=Wild%20Gulf%20Gulf%20Shrimp%202%20lb"
+      "https://placehold.co/600x400/2E6F8B/FFFFFF?text=Wild%20Gulf%20Shrimp%202%20lb"
     ],
     "tags": [
       "seafood",
@@ -7991,15 +7991,15 @@
   },
   {
     "id": "gen_00199",
-    "name": "Wild Gulf Gulf Shrimp 3 lb",
+    "name": "Wild Gulf Shrimp 3 lb",
     "category": "seafood",
     "subcategory": "Shrimp",
-    "description": "Wild Gulf gulf shrimp, 3 lb — premium seafood from Omaha Steaks.",
-    "longDescription": "Our wild gulf gulf shrimp is hand-selected for quality and flavor. Perfect for party appetizer and dinner party. Flash-frozen at peak freshness and delivered to your door.",
+    "description": "Wild gulf shrimp, 3 lb — premium seafood from Omaha Steaks.",
+    "longDescription": "Our wild gulf shrimp is hand-selected for quality and flavor. Perfect for party appetizer and dinner party. Flash-frozen at peak freshness and delivered to your door.",
     "price": 66.99,
-    "imageUrl": "https://placehold.co/600x400/2E6F8B/FFFFFF?text=Wild%20Gulf%20Gulf%20Shrimp%203%20lb",
+    "imageUrl": "https://placehold.co/600x400/2E6F8B/FFFFFF?text=Wild%20Gulf%20Shrimp%203%20lb",
     "images": [
-      "https://placehold.co/600x400/2E6F8B/FFFFFF?text=Wild%20Gulf%20Gulf%20Shrimp%203%20lb"
+      "https://placehold.co/600x400/2E6F8B/FFFFFF?text=Wild%20Gulf%20Shrimp%203%20lb"
     ],
     "tags": [
       "seafood",
@@ -13061,16 +13061,16 @@
   },
   {
     "id": "gen_00326",
-    "name": "Prime Prime Rib Roast",
+    "name": "Prime Rib Roast",
     "category": "beef",
     "subcategory": "Roasts",
-    "description": "Prime prime rib roast — premium beef from Omaha Steaks.",
-    "longDescription": "Our prime prime rib roast is hand-selected for quality and flavor. Perfect for holiday dinner and family gathering. Flash-frozen at peak freshness and delivered to your door.",
+    "description": "prime rib roast — premium beef from Omaha Steaks.",
+    "longDescription": "Our prime rib roast is hand-selected for quality and flavor. Perfect for holiday dinner and family gathering. Flash-frozen at peak freshness and delivered to your door.",
     "price": 125.99,
     "originalPrice": 170.99,
-    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Prime%20Prime%20Rib%20Roast",
+    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Prime%20Rib%20Roast",
     "images": [
-      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Prime%20Prime%20Rib%20Roast"
+      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Prime%20Rib%20Roast"
     ],
     "tags": [
       "roast",
@@ -25740,15 +25740,15 @@
   },
   {
     "id": "gen_00644",
-    "name": "Prime Prime Rib Roast 2-Pack",
+    "name": "Prime Rib Roast 2-Pack",
     "category": "beef",
     "subcategory": "Roasts",
-    "description": "Prime prime rib roast, 2-pack — premium beef from Omaha Steaks.",
-    "longDescription": "Our prime prime rib roast is hand-selected for quality and flavor. Perfect for holiday dinner and family gathering. Flash-frozen at peak freshness and delivered to your door.",
+    "description": "prime rib roast, 2-pack — premium beef from Omaha Steaks.",
+    "longDescription": "Our prime rib roast is hand-selected for quality and flavor. Perfect for holiday dinner and family gathering. Flash-frozen at peak freshness and delivered to your door.",
     "price": 251.99,
-    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Prime%20Prime%20Rib%20Roast%202-Pack",
+    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Prime%20Rib%20Roast%202-Pack",
     "images": [
-      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Prime%20Prime%20Rib%20Roast%202-Pack"
+      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=Prime%20Rib%20Roast%202-Pack"
     ],
     "tags": [
       "roast",
@@ -28826,15 +28826,15 @@
   },
   {
     "id": "gen_00720",
-    "name": "Grand Grand Steakhouse Box",
+    "name": "Grand Steakhouse Box",
     "category": "gifts",
     "subcategory": "Premium",
-    "description": "Grand grand steakhouse box — premium gift packages from Omaha Steaks.",
-    "longDescription": "Our grand grand steakhouse box is hand-selected for quality and flavor. Perfect for gift and holiday gift. Flash-frozen at peak freshness and delivered to your door.",
+    "description": "grand steakhouse box — premium gift packages from Omaha Steaks.",
+    "longDescription": "Our grand steakhouse box is hand-selected for quality and flavor. Perfect for gift and holiday gift. Flash-frozen at peak freshness and delivered to your door.",
     "price": 270.99,
-    "imageUrl": "https://placehold.co/600x400/7A4E8B/FFFFFF?text=Grand%20Grand%20Steakhouse%20Box",
+    "imageUrl": "https://placehold.co/600x400/7A4E8B/FFFFFF?text=Grand%20Steakhouse%20Box",
     "images": [
-      "https://placehold.co/600x400/7A4E8B/FFFFFF?text=Grand%20Grand%20Steakhouse%20Box"
+      "https://placehold.co/600x400/7A4E8B/FFFFFF?text=Grand%20Steakhouse%20Box"
     ],
     "tags": [
       "gift",
@@ -29590,16 +29590,16 @@
   },
   {
     "id": "gen_00739",
-    "name": "Italian Italian Sausage 12-Pack",
+    "name": "Italian Sausage 12-Pack",
     "category": "pork",
     "subcategory": "Sausages",
-    "description": "Italian italian sausage, 12-pack — premium pork from Omaha Steaks.",
-    "longDescription": "Our italian italian sausage is hand-selected for quality and flavor. Perfect for bbq party and game day. Flash-frozen at peak freshness and delivered to your door.",
+    "description": "italian sausage, 12-pack — premium pork from Omaha Steaks.",
+    "longDescription": "Our italian sausage is hand-selected for quality and flavor. Perfect for bbq party and game day. Flash-frozen at peak freshness and delivered to your door.",
     "price": 37.99,
     "originalPrice": 51.99,
-    "imageUrl": "https://placehold.co/600x400/C06A4B/FFFFFF?text=Italian%20Italian%20Sausage%2012-Pack",
+    "imageUrl": "https://placehold.co/600x400/C06A4B/FFFFFF?text=Italian%20Sausage%2012-Pack",
     "images": [
-      "https://placehold.co/600x400/C06A4B/FFFFFF?text=Italian%20Italian%20Sausage%2012-Pack"
+      "https://placehold.co/600x400/C06A4B/FFFFFF?text=Italian%20Sausage%2012-Pack"
     ],
     "tags": [
       "sausage",
@@ -30673,16 +30673,16 @@
   },
   {
     "id": "gen_00766",
-    "name": "USDA Prime Prime Rib Roast 2-Pack",
+    "name": "USDA Prime Rib Roast 2-Pack",
     "category": "beef",
     "subcategory": "Roasts",
-    "description": "USDA Prime prime rib roast, 2-pack — premium beef from Omaha Steaks.",
-    "longDescription": "Our usda prime prime rib roast is hand-selected for quality and flavor. Perfect for holiday dinner and family gathering. Flash-frozen at peak freshness and delivered to your door.",
+    "description": "USDA prime rib roast, 2-pack — premium beef from Omaha Steaks.",
+    "longDescription": "Our usda prime rib roast is hand-selected for quality and flavor. Perfect for holiday dinner and family gathering. Flash-frozen at peak freshness and delivered to your door.",
     "price": 315.99,
     "originalPrice": 426.99,
-    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=USDA%20Prime%20Prime%20Rib%20Roast%202-Pack",
+    "imageUrl": "https://placehold.co/600x400/8B2E2E/FFFFFF?text=USDA%20Prime%20Rib%20Roast%202-Pack",
     "images": [
-      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=USDA%20Prime%20Prime%20Rib%20Roast%202-Pack"
+      "https://placehold.co/600x400/8B2E2E/FFFFFF?text=USDA%20Prime%20Rib%20Roast%202-Pack"
     ],
     "tags": [
       "roast",

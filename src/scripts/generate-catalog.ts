@@ -278,7 +278,11 @@ for (let i = variants.length - 1; i > 0; i--) {
 function toProduct(v: Variant, i: number): Product {
   const k = KINDS[v.kind];
   const packWord = k.packWord(v.pack);
-  const name = [v.qual, v.base, packWord].filter(Boolean).join(" ");
+  // Drop qual tokens already present in the base name so we never produce
+  // "Steakhouse Steakhouse Burgers" / "USDA Prime Prime Rib Roast" etc.
+  const baseTokens = new Set(v.base.toLowerCase().split(/\s+/));
+  const effQual = v.qual.split(/\s+/).filter((t) => !baseTokens.has(t.toLowerCase())).join(" ");
+  const name = [effQual, v.base, packWord].filter(Boolean).join(" ");
   const catName = CATEGORY_NAME[v.category];
   const price = price99(v.basePrice * v.qualMult * (v.pack || 1));
   const discounted = chance(0.3);
@@ -294,8 +298,8 @@ function toProduct(v: Variant, i: number): Product {
     name,
     category: v.category,
     subcategory: v.subcategory,
-    description: `${v.qual} ${v.base.toLowerCase()}${packWord ? `, ${packWord.toLowerCase()}` : ""} — premium ${catName.toLowerCase()} from Omaha Steaks.`,
-    longDescription: `Our ${v.qual.toLowerCase()} ${v.base.toLowerCase()} is hand-selected for quality and flavor. ${
+    description: `${effQual ? `${effQual} ` : ""}${v.base.toLowerCase()}${packWord ? `, ${packWord.toLowerCase()}` : ""} — premium ${catName.toLowerCase()} from Omaha Steaks.`,
+    longDescription: `Our ${effQual ? `${effQual.toLowerCase()} ` : ""}${v.base.toLowerCase()} is hand-selected for quality and flavor. ${
       useCases.length ? `Perfect for ${useCases.slice(0, 2).join(" and ")}.` : ""
     } Flash-frozen at peak freshness and delivered to your door.`,
     price,
