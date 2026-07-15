@@ -1,178 +1,165 @@
-# Omaha Steaks Shopping Agent - POC Architecture Design
+# Omaha Steaks Shopping Agent — Architecture Design (as built)
+
+> **Status:** This document describes the **POC as actually implemented and deployed** (not the original pre-build plan). It is the engineering source of truth. A condensed, decision-maker-oriented version lives in [architecture_client.md](architecture_client.md).
 
 ## Executive Summary
 
-This document outlines the solution architecture for an AI-powered shopping agent POC for Omaha Steaks. The solution uses a hybrid approach combining RAG (Retrieval Augmented Generation) for intelligent product discovery with function calling for actionable e-commerce operations, delivering an impressive demo while maintaining rapid development speed.
+An AI-powered shopping agent for Omaha Steaks that lets customers discover products, add to cart, navigate the site, and receive personalized + promotional suggestions — all through natural-language chat. The solution uses a **hybrid approach: RAG (Retrieval-Augmented Generation) for semantic product discovery + LLM tool-calling for actionable e-commerce operations**.
+
+The POC is live on Vercel, runs on **Claude Sonnet 4.6 through the organization's Anthropic-native LLM gateway**, retrieves over a **hosted vector database (Upstash Vector)**, and has been stress-tested at a **1,000-product catalog**. Every POC-grade choice sits behind a **provider interface**, so the path to production is a set of localized, single-file swaps rather than a rewrite.
 
 ## Solution Architecture Overview
 
 ```mermaid
 graph TB
-    subgraph "Frontend Layer"
-        UI[React/Next.js UI]
-        Chat[Chat Interface]
+    subgraph "Frontend Layer (Next.js / React / Zustand)"
+        UI[Chat UI]
         ProductGrid[Product Display Grid]
-        Cart[Shopping Cart]
+        Cart[Cart Sidebar]
     end
-    
-    subgraph "Backend Layer"
-        API[Next.js API Routes]
-        AgentOrch[Agent Orchestrator]
-        FunctionRouter[Function Router]
+
+    subgraph "Backend Layer (Next.js Route Handlers, Node runtime)"
+        ChatAPI[/api/chat — NDJSON stream/]
+        RestAPI[/api/products, /api/cart, /api/session/]
+        AgentOrch[Agent Orchestrator — tool-use loop]
+        Recommend[recommendProducts — rank + personalize + marketing]
     end
-    
+
     subgraph "AI Layer"
-        LLM[OpenAI GPT-4/Claude]
-        Embeddings[OpenAI Embeddings]
-        VectorDB[Pinecone/Chroma Vector DB]
+        LLM[Claude Sonnet 4.6 via org Anthropic gateway]
+        VectorDB[(Upstash Vector — built-in embeddings)]
     end
-    
+
     subgraph "Data Layer"
-        ProductDB[Mock Product Catalog]
-        SessionStore[Session Storage]
-        SearchHistory[Search History Store]
+        Catalog[Product Catalog JSON — record store]
+        Session[In-memory Session Store + localStorage mirror]
     end
-    
-    UI --> Chat
-    UI --> ProductGrid
-    UI --> Cart
-    Chat --> API
-    ProductGrid --> API
-    Cart --> API
-    
-    API --> AgentOrch
+
+    UI --> ChatAPI
+    ProductGrid --> RestAPI
+    Cart --> RestAPI
+
+    ChatAPI --> AgentOrch
     AgentOrch --> LLM
-    AgentOrch --> FunctionRouter
-    
-    FunctionRouter --> ProductDB
-    FunctionRouter --> SessionStore
-    FunctionRouter --> SearchHistory
-    
-    LLM --> Embeddings
-    Embeddings --> VectorDB
-    VectorDB --> ProductDB
+    AgentOrch --> Recommend
+    AgentOrch --> Session
+
+    Recommend --> VectorDB
+    VectorDB -->|matching product IDs| Recommend
+    Recommend -->|hydrate by ID| Catalog
 ```
+
+**Key flow:** the LLM never touches embeddings directly. It calls a `search_products` tool; the orchestrator runs `recommendProducts`, which queries Upstash (Upstash embeds the query server-side), gets back scored product **IDs**, and **hydrates the full product records from the catalog JSON**.
 
 ## Technology Stack
 
 ### Frontend
-- **Framework**: Next.js 14 (App Router)
-- **UI Library**: React 18
-- **Styling**: Tailwind CSS + shadcn/ui components
-- **State Management**: Zustand (lightweight, perfect for POC)
-- **Chat UI**: Custom chat component with streaming support
+- **Framework**: Next.js 16 (App Router)
+- **UI Library**: React 19
+- **Styling**: Tailwind CSS v4 + hand-rolled UI primitives (`lucide-react`, `clsx`, `tailwind-merge`) — no external component kit
+- **State Management**: Zustand
+- **Chat UI**: Custom chat component consuming an NDJSON stream (typewriter-style rendering)
 
 ### Backend
-- **Runtime**: Node.js 20+
-- **Framework**: Next.js API Routes (serverless functions)
-- **AI Integration**: OpenAI SDK / Anthropic SDK
-- **Vector Database**: Pinecone (managed) or ChromaDB (embedded)
-- **Session Management**: Redis (Upstash) or in-memory for POC
+- **Runtime**: Node.js (Next.js Route Handlers, `runtime = "nodejs"`)
+- **AI Integration**: `@anthropic-ai/sdk` pointed at the org gateway
+- **Vector Database**: Upstash Vector (hosted, HTTP API, built-in embedding model)
+- **Session Management**: In-memory store keyed by `sessionId`, mirrored to browser `localStorage`
 
 ### AI/ML Components
-- **LLM**: OpenAI GPT-4-turbo or Claude 3.5 Sonnet
-- **Embeddings**: OpenAI text-embedding-3-small
-- **Agent Framework**: LangChain.js or custom implementation
-- **Function Calling**: Native OpenAI/Claude function calling
+- **LLM**: **Claude Sonnet 4.6** (`ANTHROPIC_MODEL`, default `claude-sonnet-4-6`) via the **organization's Anthropic-native gateway (IBM Consulting Advantage "Coding Agent" API)** — base URL + Bearer auth token, no direct vendor key
+- **Embeddings**: Upstash Vector's **built-in `openai/text-embedding-3-small`** (server-side; no separate embedding key). Local-dev fallback: in-memory cosine over **MiniLM (`@huggingface/transformers`, `Xenova/all-MiniLM-L6-v2`, 384-dim)**
+- **Agent framework**: **Custom orchestrator** — a Claude-native tool-use loop. No LangChain.
+- **Function calling**: Native Claude tool use, with **Zod** schemas validating every tool call
 
 ### Deployment
-- **Hosting**: Vercel (frontend + API routes)
-- **Vector DB**: Pinecone cloud or Supabase with pgvector
-- **Session Store**: Upstash Redis (serverless)
-- **Monitoring**: Vercel Analytics + OpenAI usage tracking
+- **Hosting**: Vercel (frontend + Route Handlers)
+- **Vector DB**: Upstash Vector (free tier)
+- **Session Store**: In-memory (POC); designed to swap to Redis/Postgres for production
+- **Monitoring**: Vercel logs + Upstash dashboard
 
 ## Core Components
 
 ### 1. AI Shopping Agent
 
-**Architecture Pattern**: Hybrid RAG + Function Calling
+**Architecture pattern:** Hybrid RAG + tool-calling.
 
-**Capabilities**:
-- Natural language understanding of shopping queries
-- Semantic product search using vector embeddings
-- Context-aware product recommendations
-- Action execution (add to cart, navigate, checkout)
-- Personalization based on search history
-- Marketing product injection
+**Capabilities:** natural-language understanding, semantic product search, context-aware recommendations, action execution (add-to-cart, navigate, checkout), search-history personalization, and marketing-product injection.
 
-**Implementation Approach**:
+**Implementation approach — a tool-use loop (no separate intent classifier):**
 
-```typescript
-// Agent Flow
-User Query → Intent Classification → Function Selection → Execution → Response Generation
-
-// Available Functions
-- searchProducts(query, filters)
-- getProductDetails(productId)
-- addToCart(productId, quantity)
-- navigateToProduct(productId)
-- navigateToCategory(categoryId)
-- navigateToCheckout()
-- getSearchHistory(userId)
-- getMarketingProducts(context)
 ```
+User message
+  → Claude decides which tool(s) to call (may batch several in one step)
+  → Orchestrator executes tools, feeds results back
+  → Loop repeats up to MAX_STEPS (6) until Claude answers in natural language
+  → Products accumulated across tool calls → de-duped → capped at 10
+  → Cards re-ordered to match the order Claude names them in its reply
+  → Streamed back with a structured trailer (products, action, suggestions)
+```
+
+**The eight agent tools** (Zod-validated; the executor never throws — errors return as tool results):
+`search_products`, `get_product_details`, `add_to_cart`, `navigate_to_product`, `navigate_to_category`, `navigate_to_checkout`, `get_search_history`, `get_marketing_recommendations`.
+
+**Grounding (anti-hallucination):** the system prompt forbids inventing products/prices/ids — the agent may only reference items returned by a tool in the current turn, and must resolve references ("the ribeye", "the second one") to a real id before acting.
 
 ### 2. Vector Search System
 
-**Purpose**: Enable semantic product discovery beyond keyword matching
+**Purpose:** semantic product discovery beyond keyword matching.
 
-**Components**:
-- Product embeddings generated from product descriptions, categories, tags
-- User query embeddings for similarity search
-- Hybrid search combining vector similarity + metadata filters
+- Product records are embedded into Upstash from a composed text (`name` + category/subcategory + description + tags + use-cases).
+- At query time, Upstash embeds the user's query server-side and returns the top-K nearest products by cosine similarity, with **SQL-like metadata filters** (`category = 'seafood' AND price <= 200 AND inStock = true`).
+- Results feed `recommendProducts`, which applies **personalization** (a small boost to categories the user recently browsed) and **marketing injection** (one featured item at slot ~4), then tags each result with a reason: `match | personalized | marketing | popular`.
+- Local-dev fallback store adds a keyword/tag hybrid and a similarity threshold (below which it falls back to keyword search) so results are never irrelevant.
 
-**Example**:
-```
-User: "I need something for a romantic dinner"
-→ Vector search finds: Filet Mignon, Lobster Tails, Surf & Turf packages
-→ Not just keyword match, but semantic understanding
-```
+**Example:** "something for a romantic dinner" → Filet Mignon, Lobster Tails, Surf & Turf — by meaning, not keywords.
 
 ### 3. Product Catalog Structure
 
-**Mock Data Schema**:
+The catalog is the **record store** (JSON), while Upstash holds only vectors + light metadata. Full products are hydrated by id from the catalog after retrieval.
 
-```json
+**Product schema (camelCase, TypeScript):**
+```jsonc
 {
-  "products": [
-    {
-      "id": "prod_001",
-      "name": "Filet Mignon 8-Pack",
-      "category": "Beef",
-      "subcategory": "Steaks",
-      "description": "Premium hand-cut filet mignon steaks...",
-      "price": 129.99,
-      "image_url": "/images/filet-mignon.jpg",
-      "tags": ["premium", "tender", "special-occasion", "romantic"],
-      "nutritional_info": {...},
-      "cooking_instructions": "...",
-      "in_stock": true,
-      "rating": 4.8,
-      "reviews_count": 1247,
-      "is_marketing_featured": false
-    }
-  ],
-  "categories": [...],
-  "marketing_products": [...]
+  "id": "prod_001",
+  "name": "Filet Mignon 8-Pack",
+  "category": "beef",                 // category id slug
+  "subcategory": "Steaks",
+  "description": "…",
+  "longDescription": "…",
+  "price": 129.99,
+  "originalPrice": 159.99,            // optional; renders as strikethrough
+  "imageUrl": "https://…",
+  "images": ["https://…"],
+  "tags": ["premium", "tender", "romantic"],
+  "useCases": ["romantic dinner", "special occasion"],
+  "nutritionalInfo": { "calories": 370, "protein": 40, "fat": 22 },
+  "cookingInstructions": "…",
+  "inStock": true,
+  "rating": 4.8,
+  "reviewsCount": 1247,
+  "isMarketingFeatured": false,
+  "isBestseller": true,
+  "isNewArrival": false,
+  "servings": 8
 }
 ```
 
+**Catalog scale (POC):** **1,000 products** — 56 hand-curated (`prod_*`) + 944 deterministically generated (`gen_*`) — across **7 categories / 30 subcategories**, all indexed in Upstash. (See [catalog-distribution.md](catalog-distribution.md).)
+
 ### 4. Session & Personalization
 
-**Features**:
-- Session-based cart management
-- Search history tracking (last 10 queries)
-- Preference learning (categories, price ranges)
-- Marketing product rotation based on context
+- Session-based cart, last-10 search history, and recently-browsed categories.
+- Personalization boosts vector hits in recently-browsed categories (e.g. browse seafood then steak → surf & turf surfaces).
+- Storage is an **in-memory `SessionStore` (Map)** mirrored to `localStorage`, behind a `SessionStore` interface for a production swap to Redis/Postgres.
 
-**Storage**:
 ```typescript
 interface UserSession {
   sessionId: string;
   cart: CartItem[];
-  searchHistory: SearchQuery[];
+  searchHistory: SearchQuery[];   // last 10
   preferences: UserPreferences;
-  lastActivity: timestamp;
+  lastActivity: number;
 }
 ```
 
@@ -184,493 +171,212 @@ interface UserSession {
 sequenceDiagram
     participant User
     participant ChatUI
-    participant Agent
-    participant VectorDB
-    participant ProductDB
-    participant Cart
+    participant Orchestrator
+    participant Claude
+    participant Upstash
+    participant Catalog
 
     User->>ChatUI: "Show me steaks for grilling"
-    ChatUI->>Agent: Process query
-    Agent->>Agent: Classify intent (SEARCH)
-    Agent->>VectorDB: Generate embedding & search
-    VectorDB->>ProductDB: Retrieve similar products
-    ProductDB-->>Agent: Return products
-    Agent->>Agent: Inject marketing products
-    Agent->>Agent: Generate response
-    Agent-->>ChatUI: Products + conversational response
-    ChatUI-->>User: Display products in chat + grid
-    
-    User->>ChatUI: "Add the ribeye to cart"
-    ChatUI->>Agent: Process action
-    Agent->>Agent: Classify intent (ADD_TO_CART)
-    Agent->>ProductDB: Resolve product reference
-    Agent->>Cart: Add product
-    Cart-->>Agent: Confirmation
-    Agent-->>ChatUI: Success message
-    ChatUI-->>User: "Added Ribeye 4-Pack to cart"
+    ChatUI->>Orchestrator: POST /api/chat (NDJSON stream)
+    Orchestrator->>Claude: message + tool schemas
+    Claude-->>Orchestrator: tool_use: search_products
+    Orchestrator->>Upstash: query (embedded server-side) + filters
+    Upstash-->>Orchestrator: scored product IDs
+    Orchestrator->>Catalog: hydrate products by ID
+    Orchestrator->>Orchestrator: personalize + inject marketing + tag reasons
+    Orchestrator->>Claude: tool_result (compact product briefs)
+    Claude-->>Orchestrator: natural-language answer
+    Orchestrator->>Orchestrator: reorder cards to match reply, cap 10
+    Orchestrator-->>ChatUI: text stream + {products, action, suggestions} trailer
+    ChatUI-->>User: reply + product cards in chat & grid
 ```
 
-### Agent Decision Flow
+### Agent Decision Flow (tool-use loop)
 
 ```mermaid
 flowchart TD
-    A[User Query] --> B{Intent Classification}
-    B -->|Search| C[Vector Search]
-    B -->|Product Info| D[Get Product Details]
-    B -->|Add to Cart| E[Cart Operation]
-    B -->|Navigate| F[Navigation Action]
-    B -->|General Chat| G[Conversational Response]
-    
-    C --> H[Retrieve Products]
-    H --> I[Apply Filters]
-    I --> J[Inject Marketing]
-    J --> K[Rank Results]
-    K --> L[Generate Response]
-    
-    D --> M[Fetch Product Data]
-    M --> L
-    
-    E --> N[Validate Product]
-    N --> O[Update Cart]
-    O --> L
-    
-    F --> P[Generate Navigation URL]
-    P --> L
-    
-    G --> L
-    
-    L --> Q[Return to User]
+    A[User message] --> B[Claude tool-use step]
+    B -->|search_products| C[recommendProducts → Upstash → hydrate]
+    B -->|get_product_details| D[Fetch product by id]
+    B -->|add_to_cart| E[Validate id → update session cart]
+    B -->|navigate_to_*| F[Emit navigation/checkout action]
+    B -->|get_search_history / get_marketing_recommendations| G[Personalization / promo pool]
+    B -->|no tool → final text| H[Answer]
+    C --> B
+    D --> B
+    E --> B
+    F --> B
+    G --> B
+    H --> I[Accumulate products, dedup, cap 10, reorder to match reply]
+    I --> J[Stream reply + trailer to UI]
 ```
 
-## Key Features Implementation
+## Key Features
 
-### Feature 1: Intelligent Product Search
+### Feature 1 — Intelligent Product Search
+1. `search_products` tool → `recommendProducts`
+2. Upstash semantic search (query embedded server-side) + metadata filters
+3. Personalization boost + marketing injection
+4. Return up to ~10 ranked products, each tagged with a reason
 
-**Implementation**:
-1. User query → Generate embedding
-2. Vector similarity search in product catalog
-3. Apply filters (price, category, availability)
-4. Rank by relevance + popularity
-5. Return top 5-10 products
+### Feature 2 — Contextual Add-to-Cart
+The agent resolves references ("the ribeye", "the middle one", "the second option") to a concrete product id from the most recent results, adds it, and confirms in natural language.
 
-**Example Queries**:
-- "Best steaks for a BBQ party" → Returns variety packs, popular cuts
-- "Something special for anniversary" → Returns premium items, gift sets
-- "Quick weeknight dinner" → Returns easy-to-cook items, smaller portions
+### Feature 3 — Smart Navigation
+Product cards, category links, and checkout initiation emit a structured `action` (navigate/checkout) that the frontend routes to stub pages.
 
-### Feature 2: Contextual Add-to-Cart
+### Feature 4 — Search-History Personalization
+Every search is recorded; recently-browsed categories give a small ranking boost to relevant results and drive cross-sell suggestions (seafood → steak → surf & turf). Personalized cards carry a "Picked for you" badge.
 
-**Implementation**:
-- Agent understands product references ("the ribeye", "that one", "second option")
-- Maintains conversation context
-- Confirms additions with natural language
-- Suggests quantities and related items
+### Feature 5 — Marketing Product Integration
+One relevant marketing-featured product is injected at ~slot 4 of the results (kept out of the curated 5–10 marketing invariant). The agent may mention it naturally ("you might also like…") but is instructed never to oversell.
 
-**Example**:
-```
-User: "Show me ribeyes"
-Agent: [Shows 3 ribeye options]
-User: "Add the middle one"
-Agent: "Added Ribeye 4-Pack ($89.99) to your cart. Would you like to add our signature seasoning?"
-```
-
-### Feature 3: Smart Navigation
-
-**Implementation**:
-- Generate clickable product cards with navigation
-- Category page links in responses
-- Checkout flow initiation
-- Breadcrumb context maintenance
-
-### Feature 4: Search History Personalization
-
-**Implementation**:
 ```typescript
-// Track searches
-searchHistory.push({
-  query: "ribeye steaks",
-  timestamp: Date.now(),
-  resultsClicked: ["prod_123"],
-  addedToCart: ["prod_123"]
-});
-
-// Use for personalization
-if (searchHistory.includes("seafood")) {
-  // Boost seafood in future searches
-  // Suggest surf & turf combinations
-}
-```
-
-### Feature 5: Marketing Product Integration
-
-**Implementation**:
-- Define marketing products (seasonal, promotions, high-margin)
-- Inject 1-2 marketing products in search results
-- Natural language integration: "You might also like our holiday special..."
-- Track conversion rates
-
-**Strategy**:
-```typescript
-function injectMarketingProducts(searchResults, context) {
-  const marketingPool = getMarketingProducts(context.season, context.category);
-  const relevant = marketingPool.filter(p => 
-    p.category === context.category || p.tags.includes(context.intent)
-  );
-  
-  // Insert at position 3 or 4
-  searchResults.splice(3, 0, relevant[0]);
-  return searchResults;
-}
+// recommend.ts (simplified)
+const MARKETING_SLOT = 3;                 // injected at index 3 (the 4th card)
+const PERSONALIZATION_BOOST = 0.05;       // added to score for recently-browsed categories
 ```
 
 ## Data Model
 
-### Product Catalog (Mock Data)
+**Categories (7):** Beef, Pork, Seafood, Poultry, Sides & Appetizers, Gift Packages, Seasonal Specials — 30 subcategories total.
 
-**Categories**:
-- Beef (Steaks, Roasts, Ground Beef)
-- Pork (Chops, Ribs, Tenderloin)
-- Seafood (Lobster, Salmon, Shrimp)
-- Poultry (Chicken, Turkey)
-- Sides & Appetizers
-- Gift Packages
-- Seasonal Specials
-
-**Sample Products** (50-100 items for POC):
-- Premium steaks (Filet Mignon, Ribeye, NY Strip, T-Bone)
-- Seafood items (Lobster Tails, King Crab, Salmon)
-- Combo packages (Surf & Turf, Grill Master, Family Pack)
-- Sides (Potatoes, Vegetables, Desserts)
-- Gift sets (Corporate, Holiday, Anniversary)
-
-### Vector Embeddings
-
-**Embedding Strategy**:
+**Embedding text** (composed per product, embedded by Upstash):
 ```typescript
-// Combine multiple fields for rich embeddings
-const productText = `
-  ${product.name}
-  ${product.category} ${product.subcategory}
-  ${product.description}
-  ${product.tags.join(' ')}
-  ${product.use_cases.join(' ')}
-`;
-
-const embedding = await openai.embeddings.create({
-  model: "text-embedding-3-small",
-  input: productText
-});
+const text = [
+  product.name,
+  `${categoryName} ${product.subcategory}`,
+  product.description,
+  product.tags.join(" "),
+  product.useCases.join(" "),
+].join("\n");
 ```
 
 ## API Design
 
-### Endpoints
+All routes are Next.js Route Handlers under `/api`:
 
-```typescript
-// Chat endpoint
-POST /api/chat
-Body: {
-  message: string;
-  sessionId: string;
-  conversationHistory?: Message[];
-}
-Response: {
-  response: string;
-  products?: Product[];
-  action?: Action;
-  suggestions?: string[];
-}
-
-// Product search
-GET /api/products/search?q=query&category=beef&limit=10
-
-// Cart operations
-POST /api/cart/add
-POST /api/cart/remove
-GET /api/cart/:sessionId
-
-// Session management
-GET /api/session/:sessionId
-POST /api/session/create
+```
+POST /api/chat                 # agent turn — streams NDJSON:
+                               #   {type:"start"} {type:"text",delta} …
+                               #   {type:"meta", products, reasons, action, suggestions, cart}
+                               #   {type:"done"} | {type:"error", message}
+GET  /api/session?sessionId=   # get/create a session
+POST /api/session              # create a session
+GET  /api/cart?sessionId=      # read cart
+POST /api/cart                 # add/remove item
+GET  /api/products/search?q=&category=&limit=
+GET  /api/products/[id]        # product details
 ```
 
-## Agent Function Definitions
+## Agent Function Definitions (actual schemas)
 
 ```typescript
-const functions = [
-  {
-    name: "search_products",
-    description: "Search for products based on user query using semantic search",
-    parameters: {
-      query: "string - user search query",
-      category: "string - optional category filter",
-      priceRange: "object - optional min/max price",
-      limit: "number - max results (default 10)"
-    }
-  },
-  {
-    name: "add_to_cart",
-    description: "Add a product to the user's shopping cart",
-    parameters: {
-      productId: "string - product identifier",
-      quantity: "number - quantity to add (default 1)"
-    }
-  },
-  {
-    name: "get_product_details",
-    description: "Get detailed information about a specific product",
-    parameters: {
-      productId: "string - product identifier"
-    }
-  },
-  {
-    name: "navigate_to_product",
-    description: "Generate URL to navigate to product page",
-    parameters: {
-      productId: "string - product identifier"
-    }
-  },
-  {
-    name: "navigate_to_category",
-    description: "Generate URL to navigate to category page",
-    parameters: {
-      categoryId: "string - category identifier"
-    }
-  },
-  {
-    name: "navigate_to_checkout",
-    description: "Initiate checkout process",
-    parameters: {}
-  },
-  {
-    name: "get_search_history",
-    description: "Retrieve user's recent search history for personalization",
-    parameters: {
-      sessionId: "string - user session identifier"
-    }
-  },
-  {
-    name: "get_marketing_recommendations",
-    description: "Get marketing/promotional products relevant to context",
-    parameters: {
-      context: "string - current search context or category"
-    }
-  }
-];
+// Validated with Zod, converted to Claude tool schemas. Representative params:
+search_products      { query: string, category?: enum, minPrice?: number, maxPrice?: number, limit?: number(≤12, default 9) }
+get_product_details  { productId: string }
+add_to_cart          { productId: string, quantity?: number }
+navigate_to_product  { productId: string }
+navigate_to_category { categoryId: enum }
+navigate_to_checkout { }
+get_search_history   { }                 // uses the session from server context
+get_marketing_recommendations { context?: string }
 ```
+Category enum: `beef | pork | seafood | poultry | sides | gifts | seasonal`.
 
 ## UI/UX Design
 
 ### Chat Interface
-
-**Layout**:
 ```
 ┌─────────────────────────────────────────┐
 │  Omaha Steaks Shopping Assistant        │
 ├─────────────────────────────────────────┤
-│                                         │
 │  [User Message]                         │
-│                                         │
 │  [Agent Response]                       │
-│  ┌───────┐ ┌───────┐ ┌───────┐        │
-│  │Product│ │Product│ │Product│        │
-│  │ Card  │ │ Card  │ │ Card  │        │
-│  └───────┘ └───────┘ └───────┘        │
-│                                         │
-│  [User Message]                         │
-│                                         │
+│  ┌───────┐ ┌───────┐ ┌───────┐         │
+│  │Product│ │Product│ │Product│  … (≤10)│
+│  └───────┘ └───────┘ └───────┘         │
 ├─────────────────────────────────────────┤
-│  Type your message...            [Send] │
+│  Type your message…              [Send] │
 └─────────────────────────────────────────┘
 ```
+Product cards embedded in chat + a grid; per-card badges ("Picked for you" / Featured / Bestseller / New); quick actions (Add to Cart, View); suggested follow-up chips; cart sidebar.
 
-**Features**:
-- Streaming responses for natural feel
-- Product cards embedded in chat
-- Quick action buttons (Add to Cart, View Details)
-- Suggested follow-up questions
-- Cart summary in sidebar
-- Search history dropdown
-
-### Product Card Design
-
+### Product Card
 ```
 ┌─────────────────────┐
 │   [Product Image]   │
-├─────────────────────┤
 │ Product Name        │
-│ ★★★★☆ (4.5) 234    │
-│ $XX.XX              │
+│ ★★★★☆ (4.5) 234     │
+│ $XX.XX  ($was)      │
 │ [Add to Cart] [View]│
 └─────────────────────┘
 ```
 
-## Implementation Phases
+## Provider Abstraction & Production Scaling
 
-### Phase 1: Foundation (Week 1)
-- Set up Next.js project structure
-- Design and implement mock product catalog
-- Set up vector database and generate embeddings
-- Create basic API routes
+The core pattern (RAG + tool-calling) scales to any catalog size because the LLM only ever sees the top-K retrieved products, never the whole catalog. The three POC-grade pieces are isolated behind interfaces so the production swap is a **single-file change**:
 
-### Phase 2: AI Agent (Week 1-2)
-- Implement agent orchestrator
-- Integrate OpenAI/Claude API
-- Implement function calling system
-- Test agent responses and actions
+| POC implementation | Interface | Production swap |
+|---|---|---|
+| Upstash Vector (free tier) + built-in embeddings | `VectorStore` / `EmbeddingProvider` | Managed ANN (Upstash paid / Pinecone / pgvector) + hosted embedding + reranker |
+| Catalog JSON as record store | `getProductById` seam | Real product DB (Postgres) / live Omaha Steaks product API |
+| In-memory session (Map) + localStorage | `SessionStore` | Redis / Postgres |
+| Org gateway (`@anthropic-ai/sdk`) | `getAnthropic()` factory | Direct Anthropic / Bedrock / Vertex — same code |
 
-### Phase 3: Frontend (Week 2)
-- Build chat interface
-- Create product display components
-- Implement cart functionality
-- Add navigation handling
+The `VectorStore` interface also leaves room for **hybrid search** (semantic + lexical/BM25 + filters) and a **reranker** — the standard pattern for fast, correct retrieval over a large production catalog.
 
-### Phase 4: Personalization (Week 2-3)
-- Implement search history tracking
-- Add personalization logic
-- Integrate marketing product recommendations
-- Test recommendation quality
+## Deployment
 
-### Phase 5: Polish & Deploy (Week 3)
-- UI/UX refinements
-- Performance optimization
-- Deploy to Vercel
-- Prepare demo script and presentation
-
-## Deployment Strategy
-
-### Vercel Deployment
-
-**Configuration**:
-```json
-{
-  "framework": "nextjs",
-  "buildCommand": "npm run build",
-  "outputDirectory": ".next",
-  "env": {
-    "OPENAI_API_KEY": "@openai-key",
-    "PINECONE_API_KEY": "@pinecone-key",
-    "UPSTASH_REDIS_URL": "@redis-url"
-  }
-}
+**Vercel** (framework: Next.js). Environment variables:
 ```
-
-**Environment Variables**:
-- `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`
-- `PINECONE_API_KEY` + `PINECONE_ENVIRONMENT`
-- `UPSTASH_REDIS_URL` (for session management)
-- `NEXT_PUBLIC_APP_URL` (for navigation)
-
-### Performance Considerations
-
-**Optimization Strategies**:
-1. **Caching**: Cache product embeddings, frequent searches
-2. **Streaming**: Stream LLM responses for better UX
-3. **Lazy Loading**: Load product images on demand
-4. **Edge Functions**: Use Vercel Edge for low latency
-5. **Rate Limiting**: Implement per-session rate limits
-
-## Demo Script for Client Presentation
-
-### Demo Scenario 1: Product Discovery
+ANTHROPIC_BASE_URL           # org gateway root (SDK appends /v1/messages)
+ANTHROPIC_AUTH_TOKEN         # gateway Bearer token (Coding Agent key)
+ANTHROPIC_MODEL              # claude-sonnet-4-6
+UPSTASH_VECTOR_REST_URL
+UPSTASH_VECTOR_REST_TOKEN
+NEXT_PUBLIC_APP_URL          # for navigation links
 ```
-User: "I'm planning a BBQ for 10 people this weekend"
-Agent: "Great! For a BBQ serving 10 people, I'd recommend our Grill Master Collection. 
-        Here are some perfect options:"
-        [Shows: BBQ Variety Pack, Ribeye 10-Pack, Burger & Hot Dog Combo]
-User: "Tell me more about the variety pack"
-Agent: [Provides details, cooking tips, reviews]
-User: "Add it to my cart"
-Agent: "Added Grill Master Collection to your cart! Would you like some sides?"
-```
+> Retrieval was moved to Upstash specifically so the serverless function stays within Vercel's 250 MB limit (the local embedding model's native libraries exceeded it). No `OPENAI_API_KEY`, `PINECONE_API_KEY`, or Redis are used.
 
-### Demo Scenario 2: Personalized Recommendations
-```
-User: "Show me steaks" (after previous seafood searches)
-Agent: "Here are our premium steaks. Since you've been looking at seafood, 
-        you might love our Surf & Turf packages that combine both!"
-        [Shows: Steaks + Surf & Turf combo highlighted]
-```
+### Performance
+- **Current:** the tool-use loop runs to completion, then the reply is chunk-streamed (typewriter effect). Upstash query ≈ 400–500 ms; a typical turn is 1–3 gateway round-trips.
+- **Planned optimizations:** real token streaming of the final answer, parallel execution of batched tool calls, and prompt caching — to cut perceived latency.
 
-### Demo Scenario 3: Navigation & Checkout
-```
-User: "Take me to the ribeye page"
-Agent: [Generates navigation] "Opening the Ribeye Steak page for you..."
-User: "I'm ready to checkout"
-Agent: "Great! You have 2 items in your cart ($218.98). 
-        Taking you to checkout now..."
-```
+## Demo Scenarios
 
-## Success Metrics for POC
+1. **Discovery** — "I'm planning a BBQ for 10 people this weekend" → relevant packs + a marketing item as cards.
+2. **Personalization** — "Show me steaks" after seafood searches → surf & turf surfaces with a "Picked for you" badge.
+3. **Navigation & checkout** — "Take me to the ribeye page" / "I'm ready to check out" → navigation actions fire.
 
-### Technical Metrics
-- Response time < 2 seconds for searches
-- Agent accuracy > 90% for intent classification
-- Function call success rate > 95%
-- Zero critical errors during demo
+## Success Metrics (POC)
 
-### Business Metrics
-- Client satisfaction with conversational quality
-- Relevance of product recommendations
-- Ease of cart operations
-- Marketing product visibility
+- **Technical:** search latency in the low seconds; grounded answers (no fabricated products — enforced by prompt + validation); tool-call success (executor never throws); clean demo runs.
+- **Business:** conversational quality, recommendation relevance, ease of cart operations, marketing visibility.
 
 ## Risk Mitigation
 
-### Potential Risks & Solutions
+1. **LLM hallucination** → strict grounding rules + product-id validation; empty results fall back to popular items.
+2. **Latency** → chunked responses today; real streaming + parallel tools + caching planned.
+3. **Poor matches** → semantic search with a similarity threshold and keyword fallback; popular-items fallback.
+4. **Gateway rate limits** → the shared org key enforces per-minute token limits; production should use a dedicated/raised-limit key. The SDK retries transient errors.
+5. **Serverless size limits** → retrieval offloaded to Upstash (lesson learned during deploy).
 
-1. **LLM Hallucinations**
-   - Solution: Strict function calling, validate all product references
-   - Fallback: "I couldn't find that product, here are similar options..."
+## Cost (POC, monthly)
 
-2. **Slow Response Times**
-   - Solution: Implement streaming, show loading states
-   - Optimization: Cache embeddings, use faster models for simple queries
+- **LLM**: via the organization's gateway — no direct per-token vendor bill to this project (subject to the org's shared quota).
+- **Upstash Vector**: $0 (free tier; 1,000 vectors is well within limits).
+- **Vercel**: $0 (Hobby) or $20 (Pro).
 
-3. **Poor Product Matches**
-   - Solution: Hybrid search (vector + keyword), tune similarity thresholds
-   - Fallback: Show popular products if no good matches
+*Production costs will depend on the chosen managed vector DB tier, hosted embedding/reranker usage, a session store, and gateway/token volume.*
 
-4. **Session Management Issues**
-   - Solution: Use reliable session store (Upstash Redis)
-   - Fallback: Local storage backup for cart data
+## Next Steps After Approval
 
-## Cost Estimation (Monthly for POC)
-
-- **OpenAI API**: ~$50-100 (GPT-4-turbo + embeddings)
-- **Pinecone**: $70 (Starter plan) or $0 (ChromaDB embedded)
-- **Vercel**: $0 (Hobby) or $20 (Pro)
-- **Upstash Redis**: $0 (Free tier sufficient for POC)
-
-**Total**: $50-190/month depending on choices
-
-## Next Steps After POC Approval
-
-1. **Integration with Real Systems**
-   - Connect to actual Omaha Steaks product API
-   - Integrate with real cart/checkout system
-   - Implement authentication
-
-2. **Enhanced Features**
-   - Multi-turn conversation memory
-   - Image-based product search
-   - Voice interface
-   - Recipe suggestions based on products
-
-3. **Analytics & Optimization**
-   - Track conversion rates
-   - A/B test different agent personalities
-   - Optimize product ranking algorithms
-   - Monitor and improve agent accuracy
-
-4. **Scalability**
-   - Move to production-grade infrastructure
-   - Implement proper monitoring and logging
-   - Add security measures (rate limiting, input validation)
-   - Set up CI/CD pipeline
+1. **Integration** — connect the live Omaha Steaks product API + real cart/checkout + auth.
+2. **Retrieval hardening** — managed ANN tier, hosted embeddings, hybrid search + reranker for large-catalog precision.
+3. **Infrastructure** — durable session store (Redis/Postgres), monitoring/logging, rate limiting, CI/CD.
+4. **Enhancements** — richer conversation memory, image-based search, recipe suggestions, analytics/A-B testing on ranking and marketing injection.
 
 ## Conclusion
 
-This architecture provides a solid foundation for an impressive POC that demonstrates the value of an AI shopping agent for Omaha Steaks. The hybrid approach balances sophistication with development speed, ensuring you can deliver a working demo quickly while showcasing advanced capabilities that will impress the client.
-
-The modular design allows for easy iteration and enhancement based on client feedback, and the technology choices ensure smooth scaling from POC to production if approved.
+The implemented POC demonstrates a production-shaped architecture: a grounded, tool-calling agent over hosted semantic retrieval, proven at a 1,000-product scale, with every POC-grade component isolated behind an interface for a clean, low-risk path to production.
