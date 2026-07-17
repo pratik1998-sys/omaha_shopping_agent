@@ -141,13 +141,17 @@ export const useStore = create<StoreState>((set, get) => ({
                 if (typeof window !== "undefined") window.localStorage.setItem(SESSION_KEY, evt.sessionId);
               }
               break;
-            case "text":
+            case "text": {
               if (firstText) {
                 trace("store", "10. first text delta arriving");
                 firstText = false;
               }
-              patchAssistant({ content: (get().messages.find((m) => m.id === assistantId)?.content ?? "") + evt.delta });
+              // `reset` = this delta starts a new segment (e.g. the final answer
+              // superseding a pre-tool preamble) → replace rather than append.
+              const prev = evt.reset ? "" : (get().messages.find((m) => m.id === assistantId)?.content ?? "");
+              patchAssistant({ content: prev + evt.delta });
               break;
+            }
             case "meta":
               trace("store", "11. event:meta", {
                 products: evt.products?.length ?? 0,

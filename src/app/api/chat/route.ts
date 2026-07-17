@@ -26,8 +26,6 @@ interface ChatBody {
   history?: { role: "user" | "assistant"; content: string }[];
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 export async function POST(req: Request) {
   let body: ChatBody;
   try {
@@ -50,7 +48,17 @@ export async function POST(req: Request) {
       try {
         send({ type: "start", sessionId: session.sessionId });
 
-        const result = await runAgent({ message, sessionId: session.sessionId, history });
+        // Stream the reply's tokens to the client as the model generates them
+        // (real streaming — the `reset` flag lets a later segment supersede an
+        // earlier pre-tool preamble in the same bubble).
+        let streamedAnyText = false;
+        const result = await runAgent(
+          { message, sessionId: session.sessionId, history },
+          (delta, { reset }) => {
+            streamedAnyText = true;
+            send({ type: "text", delta, ...(reset ? { reset: true } : {}) });
+          },
+        );
         trace("api/chat", "6. agent result", {
           textLen: result.responseText.length,
           products: result.products.length,
@@ -58,19 +66,8 @@ export async function POST(req: Request) {
           tools: result.toolCalls.map((t) => t.name),
         });
 
-        // Stream the reply in small word-grouped chunks for a typing feel.
-        const text = result.responseText || "Here's what I found.";
-        const tokens = text.split(/(\s+)/);
-        let buf = "";
-        for (const t of tokens) {
-          buf += t;
-          if (buf.length >= 16) {
-            send({ type: "text", delta: buf });
-            buf = "";
-            await sleep(10);
-          }
-        }
-        if (buf) send({ type: "text", delta: buf });
+        // Fallback if the agent only acted (no prose) or streamed nothing.
+        if (!streamedAnyText) send({ type: "text", delta: result.responseText || "Here's what I found." });
 
         send({
           type: "meta",

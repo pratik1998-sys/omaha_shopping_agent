@@ -53,7 +53,13 @@ function buildSuggestions(products: Product[], action: AgentAction | undefined, 
   return out.slice(0, 3);
 }
 
-export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
+export async function runAgent(
+  input: AgentTurnInput,
+  /** Called with each text delta of the reply as the model streams it. `reset`
+   * = true means this delta starts a new segment that supersedes any text
+   * already shown (e.g. a pre-tool preamble → the final answer). */
+  onTextDelta?: (delta: string, opts: { reset: boolean }) => void,
+): Promise<AgentResult> {
   const ctx: ToolContext = { sessionId: input.sessionId };
   const anthropic = getAnthropic();
   const tools = toolSchemas();
@@ -74,46 +80,69 @@ export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
     toolCalls: [],
   };
   let responseText = "";
+  // Whether an earlier step already streamed text to the client (so the next
+  // text-emitting step knows to reset the bubble rather than append).
+  let forwardedTextInPriorStep = false;
 
   trace("agent", "3. runAgent() start", { message: input.message, sessionId: input.sessionId });
 
   for (let step = 0; step < MAX_STEPS; step++) {
     trace("agent", `3.${step}a → LLM request`, { step, messages: messages.length, model: getModel() });
-    const response = await anthropic.messages.create({
+
+    // Stream the model's output so the final answer's tokens reach the UI as
+    // they're generated (time-to-first-token instead of whole-turn latency).
+    const stream = anthropic.messages.stream({
       model: getModel(),
       max_tokens: MAX_TOKENS,
       system: systemPrompt({ cartSummary: cartSummaryText(input.sessionId) }),
       tools,
       messages,
     });
+    // Errors surface via finalMessage() rejection below; this no-op listener
+    // just prevents an unhandled 'error' event from throwing.
+    stream.on("error", () => {});
+    if (onTextDelta) {
+      let firstDeltaThisStep = true;
+      stream.on("text", (delta) => {
+        const reset = firstDeltaThisStep && forwardedTextInPriorStep;
+        firstDeltaThisStep = false;
+        onTextDelta(delta, { reset });
+      });
+    }
+    const response = await stream.finalMessage();
 
     const toolUseNames = response.content.filter((b) => b.type === "tool_use").map((b) => (b as Anthropic.ToolUseBlock).name);
     trace("agent", `3.${step}b ← LLM response`, { step, stop_reason: response.stop_reason, toolCalls: toolUseNames });
 
     messages.push({ role: "assistant", content: response.content });
 
-    // Accumulate any text the model produced this step.
+    // Accumulate any text the model produced this step (the last text-emitting
+    // step wins — a pre-tool preamble is superseded by the final answer).
     const stepText = response.content
       .filter((b): b is Anthropic.TextBlock => b.type === "text")
       .map((b) => b.text)
       .join("");
-    if (stepText) responseText = stepText;
+    if (stepText) {
+      responseText = stepText;
+      forwardedTextInPriorStep = true;
+    }
 
     if (response.stop_reason !== "tool_use") break;
 
+    // Run this step's tool calls concurrently (independent I/O), then fold the
+    // results back IN ORDER so product accumulation stays deterministic:
+    // de-duped by id (search results first, then featured/detail items), with
+    // the first reason for an id winning (match/personalized before a marketing dup).
     const toolUses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    const outcomes = await Promise.all(toolUses.map((call) => executeTool(call.name, call.input, ctx)));
     const toolResults: Anthropic.ToolResultBlockParam[] = [];
 
-    for (const call of toolUses) {
+    toolUses.forEach((call, i) => {
+      const outcome = outcomes[i];
       collected.toolCalls.push({ name: call.name, input: call.input });
-      const outcome = await executeTool(call.name, call.input, ctx);
-      // Accumulate products across tool calls in order, de-duped by id, so the
-      // UI cards reflect everything surfaced this turn (search results first,
-      // then any extra featured/detail items) rather than just the last call.
       if (outcome.products?.length) {
         for (const p of outcome.products) {
           if (!collected.products.some((x) => x.id === p.id)) collected.products.push(p);
-          // First reason for an id wins (search 'match'/'personalized' before a later 'marketing' dup).
           const reason = outcome.productReasons?.[p.id];
           if (reason && !collected.reasons[p.id]) collected.reasons[p.id] = reason;
         }
@@ -125,7 +154,7 @@ export async function runAgent(input: AgentTurnInput): Promise<AgentResult> {
         content: outcome.forModel,
         is_error: outcome.isError,
       });
-    }
+    });
 
     messages.push({ role: "user", content: toolResults });
   }
