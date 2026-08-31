@@ -10,6 +10,7 @@
     "seed": "tsx src/scripts/seed-embeddings.ts",
     "generate:catalog": "tsx src/scripts/generate-catalog.ts",
     "migrate:upstash": "tsx src/scripts/migrate-upstash.ts",
+    "verify:index": "tsx src/scripts/verify-index.ts",
     "validate": "tsx src/scripts/validate-catalog.ts",
     "test:search": "tsx src/scripts/test-search.ts",
     "test:order": "tsx src/scripts/test-order.ts",

@@ -52,6 +52,7 @@ function cartSummary(sessionId: string) {
 const searchSchema = z.object({
   query: z.string().min(1),
   category: z.enum(CATEGORY_IDS).optional(),
+  subcategory: z.string().min(1).optional(),
   minPrice: z.number().optional(),
   maxPrice: z.number().optional(),
   limit: z.number().int().positive().max(12).optional(),
@@ -67,12 +68,17 @@ const marketingSchema = z.object({ context: z.string().optional() });
 const searchProducts: AgentTool = {
   name: "search_products",
   description:
-    "Search the product catalog by natural-language query using semantic search. Use this whenever the user is looking for products, ideas, or recommendations. Returns a ranked list; items may be tagged reason:'marketing' (a promotional item you may mention naturally) or reason:'personalized' (boosted from the user's recent interests).",
+    "Search the product catalog by natural-language query using semantic search. Use this whenever the user is looking for products, ideas, or recommendations. Search in FOOD terms (cuts, dishes, courses) — the catalog is indexed by what a product is, not by who it's for. Returns a ranked list; items may be tagged reason:'marketing' (a promotional item you may mention naturally), reason:'personalized' (boosted from the user's recent interests), or reason:'fallback' (no confident match — treat as approximate and say so).",
   inputSchema: {
     type: "object",
     properties: {
-      query: { type: "string", description: "The user's search intent, e.g. 'steaks for a bbq party'" },
+      query: { type: "string", description: "Food-oriented search terms, e.g. 'burgers sliders hot dogs' or 'steaks for a bbq party'" },
       category: { type: "string", enum: [...CATEGORY_IDS], description: "Optional category filter" },
+      subcategory: {
+        type: "string",
+        description:
+          "Optional subcategory filter for targeting one course, e.g. 'Desserts', 'Comfort Sides', 'Appetizers', 'Steaks', 'Ground Beef', 'Chicken'",
+      },
       minPrice: { type: "number", description: "Optional minimum price" },
       maxPrice: { type: "number", description: "Optional maximum price" },
       limit: { type: "number", description: "Max results (default 9)" },
@@ -80,10 +86,10 @@ const searchProducts: AgentTool = {
     required: ["query"],
   },
   async run(input, ctx) {
-    const { query, category, minPrice, maxPrice, limit } = searchSchema.parse(input);
+    const { query, category, subcategory, minPrice, maxPrice, limit } = searchSchema.parse(input);
     const recs = await recommendProducts(query, {
       sessionId: ctx.sessionId,
-      filters: { category, minPrice, maxPrice, inStockOnly: true },
+      filters: { category, subcategory, minPrice, maxPrice, inStockOnly: true },
       // Default high enough that one search + the injected marketing item fills
       // the ~10-card grid; the model may still override (schema caps at 12).
       limit: limit ?? 9,
@@ -99,7 +105,19 @@ const searchProducts: AgentTool = {
       return { forModel: JSON.stringify({ results: [], note: "No products found." }) };
     }
     const productReasons = Object.fromEntries(recs.map((r) => [r.product.id, r.reason]));
-    return { forModel: JSON.stringify({ results: recs.map((r) => brief(r.product, { reason: r.reason })) }), products, productReasons };
+    // Retrieval had no confident semantic match and fell back to keyword overlap.
+    // Tell the model so it frames these as approximate rather than as the answer.
+    const isApproximate = recs.some((r) => r.reason === "fallback");
+    return {
+      forModel: JSON.stringify({
+        results: recs.map((r) => brief(r.product, { reason: r.reason })),
+        ...(isApproximate
+          ? { note: "No strong match for this query — these are keyword-related suggestions. Tell the user you don't have an exact match and offer these as the closest options." }
+          : {}),
+      }),
+      products,
+      productReasons,
+    };
   },
 };
 

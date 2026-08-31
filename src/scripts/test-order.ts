@@ -6,8 +6,9 @@
 import type { Product } from "../lib/types";
 import { orderProductsByMention } from "../lib/agent/order";
 
-// The helper only reads id + name, so keep fixtures minimal.
-const mk = (id: string, name: string): Product => ({ id, name }) as unknown as Product;
+// The helper only reads id + name (+ optional family), so keep fixtures minimal.
+const mk = (id: string, name: string, family?: string): Product =>
+  ({ id, name, ...(family ? { family } : {}) }) as unknown as Product;
 
 let failures = 0;
 function check(label: string, gotIds: string[], wantIds: string[]) {
@@ -89,6 +90,42 @@ const ids = (ps: Product[]) => ps.map((p) => p.id);
 {
   const grid = [mk("a", "Alpha Pack"), mk("b", "Beta Pack")];
   check("empty reply returns input unchanged", ids(orderProductsByMention(grid, "   ")), ["a", "b"]);
+}
+
+// 6. Pack-suffix tier: the model names products WITHOUT their pack size, which is
+//    how it actually writes. Previously none of these anchored (no token is unique
+//    once several grades of the same item are surfaced) and the grid stayed in
+//    mechanical order with the named items buried.
+{
+  const grid = [
+    mk("lobster", "Colossal Lobster Mac Portions 8-Pack", "Lobster Mac Portions"),
+    mk("thighs", "Air-Chilled Chicken Thighs 8-Pack", "Chicken Thighs"),
+    mk("burgers", "Steakhouse Burgers 16-Pack", "Steakhouse Burgers"),
+    mk("wings", "Chicken Wings (3 lb)"),
+    mk("bites", "Loaded Mac & Cheese Bites 4-Pack", "Mac & Cheese Bites"),
+  ];
+  const reply =
+    "For mains, the Steakhouse Burgers are a step up for the older teens, and the Chicken Wings are always a hit. " +
+    "The Loaded Mac & Cheese Bites are a total crowd-pleaser.";
+  check("pack-size-free names anchor (multi-search grid)", ids(orderProductsByMention(grid, reply)), [
+    "burgers",
+    "wings",
+    "bites",
+    "lobster",
+    "thighs",
+  ]);
+}
+
+// 7. Family tier: the model names a different grade than the one surfaced
+//    ("Chicken Tenders" vs the All-Natural / Organic variants in the grid).
+{
+  const grid = [
+    mk("brat", "Spicy Bratwurst 12-Pack", "Bratwurst"),
+    mk("tenders", "All-Natural Chicken Tenders 8-Pack", "Chicken Tenders"),
+    mk("lava", "New York-Style Chocolate Lava Cakes 6-Pack", "Chocolate Lava Cakes"),
+  ];
+  const reply = "The Chicken Tenders are always a hit with this age group. Finish with the Chocolate Lava Cakes.";
+  check("family name anchors across grades", ids(orderProductsByMention(grid, reply)), ["tenders", "lava", "brat"]);
 }
 
 if (failures) {

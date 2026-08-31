@@ -30,6 +30,13 @@ export interface Product {
    * Included in the embedding text so semantic search matches user intent.
    */
   useCases: string[];
+  /**
+   * Base product name shared by all pack-size / grade variants (e.g. every
+   * "Wagyu Ribeye 4-Pack" and "Choice Ribeye 2-Pack" share family "Ribeye").
+   * Used to diversify search results so one variant family can't flood the grid.
+   * Optional: absent on curated products, where it is derived from the name.
+   */
+  family?: string;
   nutritionalInfo?: NutritionalInfo;
   cookingInstructions?: string;
   inStock: boolean;

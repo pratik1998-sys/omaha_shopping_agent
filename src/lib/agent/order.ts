@@ -33,14 +33,37 @@ function contentTokens(normName: string): string[] {
 }
 
 /**
+ * Drop a trailing pack/size suffix from an already-normalized name:
+ * "steakhouse burgers 16 pack" → "steakhouse burgers", "chicken wings 3 lb" →
+ * "chicken wings". The model names products without their pack size, so the full
+ * name rarely appears verbatim in the reply.
+ */
+function stripPack(normName: string): string {
+  const stripped = normName
+    .replace(/\s*\d+(?:\s+\d+)?\s*(?:pack|lb|lbs|oz|ct|rack|racks|piece|pieces)\s*$/, "")
+    .trim();
+  return stripped || normName;
+}
+
+/**
  * Re-order `products` so that products named earlier in `replyText` come first.
  * Un-named products retain their original relative order at the end.
  *
- * Matching (conservative — a miss just means "not named", never a wrong move):
+ * Matching (conservative — a miss just means "not named", never a wrong move),
+ * most specific anchor first:
  *  1. Full normalized product name appears in the reply → that index.
- *  2. Else, a token that is UNIQUE to this product among the set appears → its
- *     earliest index. (Shared words like "steak"/"pack" never anchor, so
- *     ambiguous items are left where they were rather than mis-ordered.)
+ *  2. Else the name without its pack/size suffix ("Steakhouse Burgers 16-Pack" →
+ *     "steakhouse burgers"). This is the common case: the model names products
+ *     without pack sizes.
+ *  3. Else the variant family ("Chicken Tenders" for "Organic Chicken Tenders
+ *     8-Pack") — catches the model naming a different grade of what it means.
+ *  4. Else a token that is UNIQUE to this product among the set. (Shared words
+ *     like "steak"/"pack" never anchor, so ambiguous items are left where they
+ *     were rather than mis-ordered.)
+ *
+ * Tiers 2-3 matter most on multi-search turns: with ~40 products surfaced across
+ * several searches, near-duplicate variants mean almost no token is unique, so
+ * tier 4 alone left the cards effectively unordered.
  */
 export function orderProductsByMention(products: Product[], replyText: string): Product[] {
   if (products.length < 2 || !replyText?.trim()) return products;
@@ -58,6 +81,17 @@ export function orderProductsByMention(products: Product[], replyText: string): 
     const fullName = normalize(p.name);
     const full = text.indexOf(fullName);
     if (full !== -1) return full;
+
+    const stripped = stripPack(fullName);
+    if (stripped !== fullName) {
+      const at = text.indexOf(stripped);
+      if (at !== -1) return at;
+    }
+
+    if (p.family) {
+      const at = text.indexOf(normalize(p.family));
+      if (at !== -1) return at;
+    }
 
     let best = Infinity;
     for (const t of tokensByProduct[i]) {

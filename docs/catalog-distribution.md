@@ -81,18 +81,79 @@ shopping agent + Upstash Vector index.
 | Holiday | 6 |
 | Romantic | 6 |
 
+## Occasion & audience vocabulary
+
+The catalog is indexed by **food** — what a product is and when you'd serve it. Any
+query framed by *audience* rather than food therefore depends entirely on the
+vocabulary carried in each product's `description`, `tags` and `useCases` (the
+fields that make up the embedding text — see `productEmbeddingText`).
+
+Originally that vocabulary was adult-occasion only (*dinner party, romantic dinner,
+steak night, impress guests*): across all 1,000 products `children`/`teen` appeared
+**0** times and `kids` once. So *"what do I serve a gathering of 10-19 year olds?"*
+had nothing to match, and collapsed onto whichever records were blandest.
+
+Each item in `FAMILIES` can now carry an **`ItemProfile`** (`useCases`, `tags`, and
+a `blurb` used as the description tail), layered on top of its `KIND` defaults.
+Attaching this per *item* rather than per *kind* does double duty: it supplies the
+missing terms **and** gives each family a distinct semantic signature, so one
+family can no longer stand in for every other.
+
+| Term | Products before | after |
+|---|---:|---:|
+| `kids` | 1 | 103 |
+| `teen` | 0 | 120 |
+| `kid-friendly` | 0 | 120 |
+| `crowd-pleaser` | 0 | 138 |
+| `finger food` | 0 | 77 |
+| `birthday party` | 2 | 92 |
+| `casual snacking` | 0 | 104 |
+| distinct `useCases` sets | 70 | 85 |
+
+Vocabulary is applied only where it is **accurate** — burgers, franks, sliders,
+meatballs, wings, tenders, mac & cheese, cornbread, most desserts, and the party
+bundles. Tiramisu is deliberately excluded (coffee/liqueur), because inaccurate
+vocabulary surfaces the wrong products with confidence.
+
+**Residual, worth knowing:** generated descriptions end in a shared tail, and the
+generic `"premium beef from Omaha Steaks."` still covers **328** products (was 361;
+distinct tails went 63 → 81). Steaks and roasts have no `ItemProfile`, so they
+remain the blandest — and therefore the most "average" — records in the index. They
+no longer win occasion queries, because the enriched items now outrank them, but a
+query diluted in some *other* direction could still land there. Giving the steak and
+roast items real blurbs would shrink that sink further.
+
+Generated products also carry **`family`** (the base item name), which
+`recommend.ts` and the orchestrator use to cap near-identical pack-size/grade
+variants so one family can't fill the grid.
+
 ## Notes
 
 - **Beef-heavy by design** (~38%) — realistic for a steak-first retailer. Within beef, Steaks dominate because the generator expands base cuts (Filet Mignon, Ribeye, NY Strip, Porterhouse, T-Bone, Top Sirloin, Flat Iron, Flank, Skirt, Hanger, Tri-Tip, Denver, Picanha, Chuck Eye, Bavette) × grades (Choice / Prime / USDA Prime / Dry-Aged / Grass-Fed / Wagyu) × pack sizes (2/4/6/8).
+- The 1,000 products span only **370 name families**, so pack-size and grade variants carry near-identical embedding text — the reason the variety caps exist.
 - Every subcategory declared in [categories.json](../src/data/categories.json) is populated (verified by `npm run validate`).
 - Distribution is **deterministic** (seeded generator), so re-running `npm run generate:catalog` reproduces the same catalog.
 
 ### Regenerating / re-checking
 
 ```bash
-npm run generate:catalog        # rebuild products.generated.json (fills to ~1000)
-npm run validate                # integrity + counts over the combined catalog
-npm run migrate:upstash -- --reset   # re-index all products in Upstash
+npm run generate:catalog   # rebuild products.generated.json (fills to ~1000)
+npm run validate           # integrity + counts over the combined catalog
+npm run seed               # recompute local embeddings.json (local-dev search only)
+npm run migrate:upstash    # re-index in Upstash — REQUIRED after any catalog edit
+npm run verify:index       # confirm the index matches the catalog on disk
 ```
 
-_Snapshot generated 2026-07-09 from the combined catalog._
+**`migrate:upstash` is not optional after a catalog change.** Upstash embeds the
+composed text server-side, so editing a `description`, `tags` or `useCases` without
+re-migrating leaves retrieval scoring against the OLD text — silently, with no error
+anywhere. `npm run verify:index` fetches every product's indexed source text and
+diffs it against `productEmbeddingText(p)`, exiting non-zero on any drift.
+
+`--reset` is only needed when product **ids** disappear (it clears the index first).
+Ids are deterministic from the seeded generator, so an ordinary regeneration keeps
+them stable and a plain upsert replaces every vector with nothing orphaned.
+
+*Snapshot generated 2026-08-28 from the combined catalog (counts unchanged from the
+2026-07-09 snapshot — the occasion-vocabulary regeneration is deterministic and kept
+every id and category count stable).*

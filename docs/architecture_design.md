@@ -93,7 +93,8 @@ User message
   → Claude decides which tool(s) to call (may batch several in one step)
   → Orchestrator executes tools, feeds results back
   → Loop repeats up to MAX_STEPS (6) until Claude answers in natural language
-  → Products accumulated across tool calls → de-duped → capped at 10
+  → Products accumulated across tool calls → de-duped → one card per variant
+    family before any duplicate variant → capped at 12
   → Cards re-ordered to match the order Claude names them in its reply
   → Streamed back with a structured trailer (products, action, suggestions)
 ```
@@ -107,10 +108,11 @@ User message
 
 **Purpose:** semantic product discovery beyond keyword matching.
 
-- Product records are embedded into Upstash from a composed text (`name` + category/subcategory + description + tags + use-cases).
-- At query time, Upstash embeds the user's query server-side and returns the top-K nearest products by cosine similarity, with **SQL-like metadata filters** (`category = 'seafood' AND price <= 200 AND inStock = true`).
-- Results feed `recommendProducts`, which applies **personalization** (a small boost to categories the user recently browsed) and **marketing injection** (one featured item at slot ~4), then tags each result with a reason: `match | personalized | marketing | popular`.
-- Local-dev fallback store adds a keyword/tag hybrid and a similarity threshold (below which it falls back to keyword search) so results are never irrelevant.
+- Product records are embedded into Upstash from a composed text (`name` + category/subcategory + description + tags + use-cases). **The catalog is therefore indexed by food, not by audience** — see the occasion-vocabulary section of [catalog-distribution.md](catalog-distribution.md) for why that matters and how it's handled.
+- At query time, Upstash embeds the user's query server-side and returns the top-K nearest products by cosine similarity, with **SQL-like metadata filters** (`category = 'seafood' AND subcategory = 'Desserts' AND price <= 200 AND inStock = true`).
+- **Relevance floor + lexical fallback.** Both stores refuse to pass off noise as an answer. If the top hit is below the floor (`SIM_FLOOR = 0.70` on Upstash, calibrated from live scores: real matches land 0.73–0.86, off-vocabulary queries collapse to 0.65–0.70 where the ranking is noise rather than a weak signal), retrieval falls back to weighted keyword/tag overlap and marks results `method: "keyword"`. `recommendProducts` tags those `reason: "fallback"` and `search_products` attaches a `note` telling the agent to say the match is approximate. With no lexical overlap either, the store returns empty so the popular-items fallback engages.
+- Results feed `recommendProducts`, which applies **personalization** (a small boost to categories the user recently browsed), **diversification**, and **marketing injection** (one featured item at slot ~4), then tags each result with a reason: `match | personalized | marketing | popular | fallback`.
+- **Diversification.** The generated catalog expands each base item across grades and pack sizes, so those variants carry near-identical embedding text and one weakly-matching family could occupy every slot. Retrieval over-fetches 4×, then caps results at 2 per variant family and 4 per subcategory, relaxing in stages (subcategory cap first, family cap last) so a legitimately narrow query still fills the page. The orchestrator applies a second pass across the whole turn — one card per family before any duplicate variant — so a multi-search answer doesn't spend its card budget on pack sizes of the same item.
 
 **Example:** "something for a romantic dinner" → Filet Mignon, Lobster Tails, Surf & Turf — by meaning, not keywords.
 
@@ -273,7 +275,7 @@ GET  /api/products/[id]        # product details
 
 ```typescript
 // Validated with Zod, converted to Claude tool schemas. Representative params:
-search_products      { query: string, category?: enum, minPrice?: number, maxPrice?: number, limit?: number(≤12, default 9) }
+search_products      { query: string, category?: enum, subcategory?: string, minPrice?: number, maxPrice?: number, limit?: number(≤12, default 9) }
 get_product_details  { productId: string }
 add_to_cart          { productId: string, quantity?: number }
 navigate_to_product  { productId: string }

@@ -27,6 +27,43 @@ export function getCategoryById(id: string): Category | undefined {
   return loadCategories().find((c) => c.id === id);
 }
 
+/** Trailing pack/size suffix: "8-Pack", "(2 lb)", "3 lb", "2 Racks". */
+function stripPackSuffix(name: string): string {
+  return name
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .replace(/\s*\d+(?:\.\d+)?\s*-?\s*(?:pack|lb|lbs|oz|ct|racks?|pieces?)\s*$/i, "")
+    .trim();
+}
+
+let familyIndex: string[] | null = null;
+/** Known variant families (from generated products), longest-first for greedy matching. */
+function knownFamilies(): string[] {
+  if (!familyIndex) {
+    familyIndex = [...new Set(loadProducts().map((p) => p.family).filter((f): f is string => Boolean(f)))]
+      .map((f) => f.toLowerCase())
+      .sort((a, b) => b.length - a.length);
+  }
+  return familyIndex;
+}
+
+/**
+ * Variant family key — every pack size and grade of the same base item shares one
+ * ("Wagyu Ribeye 4-Pack" and "Choice Ribeye 2-Pack" → "ribeye").
+ *
+ * Generated products carry `family` directly. Curated names are matched against
+ * that same vocabulary (longest match wins) so a curated SKU groups with its
+ * generated variants; anything unmatched falls back to its own pack-stripped name,
+ * which is correct — the 56 curated products are genuinely distinct items.
+ */
+export function productFamily(p: Product): string {
+  if (p.family) return p.family.toLowerCase();
+  const stripped = stripPackSuffix(p.name).toLowerCase();
+  for (const fam of knownFamilies()) {
+    if (stripped.includes(fam)) return fam;
+  }
+  return stripped;
+}
+
 /** Popularity score used for ranking and "popular" fallbacks. */
 function popularityScore(p: Product): number {
   return (p.isBestseller ? 1_000_000 : 0) + p.rating * 1000 + Math.log10(p.reviewsCount + 1);

@@ -89,6 +89,23 @@ async function main() {
   assert(recs.some((r) => r.reason === "personalized"), "expected at least one 'personalized' result after seafood history");
   assert(marketingInjected, "expected a 'marketing' item injected into results");
 
+  // Scenario 6 — occasion query the agent used to fail: it must translate the
+  // occasion into food vocabulary and fan out several searches (one per course)
+  // rather than passing the raw sentence through as one query.
+  const s6 = nanoid();
+  const r7 = await runAgent({
+    sessionId: s6,
+    message:
+      "I have a children gathering at my home in the evening between the age 10-19 years. what all do you have in the catalog to serve them",
+  });
+  show("S6 occasion query (children's gathering)", r7);
+  const searchCalls = r7.toolCalls.filter((t) => t.name === "search_products");
+  const categories = new Set(r7.products.map((p) => p.category));
+  console.log(`  searches: ${searchCalls.length} · categories: ${[...categories].join(", ")}`);
+  assert(searchCalls.length >= 2, `expected ≥2 search_products calls (multi-course fan-out), got ${searchCalls.length}`);
+  assert(r7.products.length >= 5, `expected ≥5 products for a "what should I serve" question, got ${r7.products.length}`);
+  assert(categories.size >= 2, `expected products from ≥2 categories, got ${categories.size}`);
+
   if (failures) {
     console.error(`\n❌ ${failures} assertion(s) failed.`);
     process.exit(1);

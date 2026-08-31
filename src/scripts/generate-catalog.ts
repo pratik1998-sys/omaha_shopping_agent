@@ -190,11 +190,38 @@ const KINDS: Record<string, Kind> = {
   },
 };
 
+/**
+ * Per-ITEM vocabulary, layered on top of the item's KIND.
+ *
+ * WHY THIS EXISTS: the catalog is indexed by food, not by audience. With only
+ * the 15 KIND templates supplying `useCases`/`tags`, every variant of a kind got
+ * identical text — so (a) an age- or audience-framed query ("what do I serve a
+ * teen gathering?") had nothing to match on anywhere in 1,000 products, and
+ * (b) the generic per-kind text made whole families interchangeable, letting one
+ * weakly-matching family flood the top-K. Attaching vocabulary per item fixes
+ * both: it adds the missing audience terms AND differentiates families.
+ */
+interface ItemProfile {
+  /** Prepended to the kind's useCases — item-specific terms survive the cap. */
+  useCases?: string[];
+  /** Prepended to the kind's tags. */
+  tags?: string[];
+  /** Replaces the generic "premium <category> from Omaha Steaks" description tail. */
+  blurb?: string;
+}
+
+// Shared audience vocabulary. Applied only to items genuinely appropriate for a
+// younger crowd — accuracy matters more than coverage here, since inaccurate
+// vocabulary would surface the wrong products with confidence.
+const KID_PARTY = ["kids party", "teen gathering", "birthday party", "finger food", "casual snacking", "crowd-pleaser"];
+const KID_TAGS = ["kid-friendly", "crowd-pleaser", "finger-food", "party"];
+const SHAREABLE = ["party appetizer", "teen gathering", "finger food", "game night", "casual snacking", "crowd-pleaser"];
+
 interface Family {
   category: string;
   subcategory: string;
   kind: keyof typeof KINDS;
-  items: [name: string, basePrice: number][];
+  items: [name: string, basePrice: number, profile?: ItemProfile][];
 }
 
 const FAMILIES: Family[] = [
@@ -207,7 +234,11 @@ const FAMILIES: Family[] = [
     ["Prime Rib Roast", 90], ["Beef Tenderloin Roast", 120], ["Chuck Roast", 32], ["Brisket", 55],
     ["Rump Roast", 34], ["Bottom Round Roast", 30], ["Sirloin Tip Roast", 38], ["Standing Rib Roast", 110] ] },
   { category: "beef", subcategory: "Ground Beef", kind: "ground", items: [
-    ["Steakhouse Burgers", 5], ["Ground Chuck", 4], ["Ground Sirloin", 5], ["Steak Franks", 3], ["Meatball Mix", 5], ["Slider Patties", 4] ] },
+    ["Steakhouse Burgers", 5, { useCases: KID_PARTY, tags: KID_TAGS, blurb: "an easy crowd-pleaser for kids parties, teen gatherings and backyard cookouts" }],
+    ["Ground Chuck", 4], ["Ground Sirloin", 5],
+    ["Steak Franks", 3, { useCases: [...KID_PARTY, "after-school snack"], tags: [...KID_TAGS, "hot-dogs"], blurb: "all-beef franks that kids and teenagers reliably devour" }],
+    ["Meatball Mix", 5, { useCases: KID_PARTY, tags: KID_TAGS, blurb: "easy party meatballs for casual snacking and game nights" }],
+    ["Slider Patties", 4, { useCases: KID_PARTY, tags: KID_TAGS, blurb: "mini burgers built for finger-food spreads and teen gatherings" }] ] },
   { category: "beef", subcategory: "Combos", kind: "gift", items: [
     ["Grill Master Combo", 60], ["Steak Lover Sampler", 70], ["Family Grill Pack", 55], ["Butcher's Choice Box", 80], ["Backyard BBQ Bundle", 50] ] },
   // PORK
@@ -215,7 +246,9 @@ const FAMILIES: Family[] = [
   { category: "pork", subcategory: "Ribs", kind: "ribs", items: [["Baby Back Ribs", 30], ["St. Louis Ribs", 28], ["Spare Ribs", 26]] },
   { category: "pork", subcategory: "Tenderloin", kind: "pork", items: [["Pork Tenderloin", 12], ["Stuffed Pork Tenderloin", 15]] },
   { category: "pork", subcategory: "Breakfast", kind: "pork", items: [["Applewood Bacon", 6], ["Ham Steaks", 7], ["Breakfast Sausage Links", 5]] },
-  { category: "pork", subcategory: "Sausages", kind: "sausage", items: [["Bratwurst", 3], ["Italian Sausage", 3], ["Andouille Sausage", 3.5], ["Chorizo", 3.5]] },
+  { category: "pork", subcategory: "Sausages", kind: "sausage", items: [
+    ["Bratwurst", 3, { useCases: ["backyard cookout", "game night", "teen gathering", "feeding a crowd"], tags: ["crowd-pleaser", "party"], blurb: "cookout classics for backyard parties and game nights" }],
+    ["Italian Sausage", 3], ["Andouille Sausage", 3.5], ["Chorizo", 3.5]] },
   // SEAFOOD
   { category: "seafood", subcategory: "Lobster", kind: "seafoodPremium", items: [["Lobster Tails", 22], ["Lobster Mac Portions", 14]] },
   { category: "seafood", subcategory: "Crab", kind: "seafoodPremium", items: [["Alaskan King Crab Legs", 40], ["Snow Crab Clusters", 28], ["Crab Cakes", 12]] },
@@ -224,14 +257,31 @@ const FAMILIES: Family[] = [
   { category: "seafood", subcategory: "Scallops", kind: "seafoodPremium", items: [["Sea Scallops", 40], ["Bacon-Wrapped Scallops", 30]] },
   { category: "seafood", subcategory: "Combos", kind: "gift", items: [["Surf & Turf Duo", 75], ["Seafood Feast Box", 90], ["Coastal Sampler", 65]] },
   // POULTRY
-  { category: "poultry", subcategory: "Chicken", kind: "poultry", items: [["Chicken Breasts", 5], ["Chicken Thighs", 4], ["Chicken Wings", 5], ["Chicken Tenders", 5], ["Stuffed Chicken Breasts", 8], ["Whole Chicken", 14]] },
+  { category: "poultry", subcategory: "Chicken", kind: "poultry", items: [
+    ["Chicken Breasts", 5], ["Chicken Thighs", 4],
+    ["Chicken Wings", 5, { useCases: SHAREABLE, tags: [...KID_TAGS, "wings"], blurb: "shareable wings for game nights, teen gatherings and party spreads" }],
+    ["Chicken Tenders", 5, { useCases: [...KID_PARTY, "after-school snack", "game night"], tags: KID_TAGS, blurb: "the kid-friendly favorite — finger food for parties, sleepovers and after-school snacking" }],
+    ["Stuffed Chicken Breasts", 8], ["Whole Chicken", 14]] },
   { category: "poultry", subcategory: "Turkey", kind: "poultry", items: [["Turkey Breast Roast", 18], ["Ground Turkey", 5], ["Turkey Tenderloins", 9]] },
   { category: "poultry", subcategory: "Duck", kind: "poultry", items: [["Duck Breast", 20], ["Whole Duck", 30], ["Duck Confit Legs", 16]] },
   // SIDES & APPETIZERS
   { category: "sides", subcategory: "Potatoes", kind: "side", items: [["Scalloped Potatoes", 6], ["Twice-Baked Potatoes", 6], ["Garlic Mashed Potatoes", 5], ["Potato Gratin", 6], ["Sweet Potato Casserole", 6]] },
-  { category: "sides", subcategory: "Comfort Sides", kind: "side", items: [["Mac & Cheese", 6], ["Creamed Spinach", 6], ["Green Bean Casserole", 6], ["Mac & Cheese Bites", 6], ["Cornbread", 5]] },
-  { category: "sides", subcategory: "Desserts", kind: "dessert", items: [["Cheesecake", 8], ["Chocolate Lava Cakes", 6], ["Caramel Apple Tartlets", 6], ["Tiramisu", 7], ["Carrot Cake", 7]] },
-  { category: "sides", subcategory: "Appetizers", kind: "side", items: [["Shrimp Cocktail", 9], ["Stuffed Mushrooms", 7], ["Meatballs", 6], ["Spinach Artichoke Dip", 7]] },
+  { category: "sides", subcategory: "Comfort Sides", kind: "side", items: [
+    ["Mac & Cheese", 6, { useCases: ["kids party", "teen gathering", "casual snacking", "crowd-pleaser"], tags: ["kid-friendly", "crowd-pleaser"], blurb: "creamy comfort food kids and teenagers ask for by name" }],
+    ["Creamed Spinach", 6], ["Green Bean Casserole", 6],
+    ["Mac & Cheese Bites", 6, { useCases: [...KID_PARTY, "party appetizer"], tags: KID_TAGS, blurb: "bite-size finger food for kids parties and teen gatherings" }],
+    ["Cornbread", 5, { useCases: ["kids party", "family gathering", "casual snacking"], tags: ["kid-friendly", "crowd-pleaser"], blurb: "sweet, tender cornbread that disappears at any family gathering" }] ] },
+  { category: "sides", subcategory: "Desserts", kind: "dessert", items: [
+    ["Cheesecake", 8, { useCases: ["birthday party", "kids party", "teen gathering", "sweet treat"], tags: ["kid-friendly", "crowd-pleaser"], blurb: "a celebration dessert for birthdays and family gatherings" }],
+    ["Chocolate Lava Cakes", 6, { useCases: ["birthday party", "kids party", "teen gathering", "sweet treat"], tags: ["kid-friendly", "crowd-pleaser"], blurb: "a warm chocolate treat kids and teenagers love" }],
+    ["Caramel Apple Tartlets", 6, { useCases: ["birthday party", "kids party", "sweet treat", "casual snacking"], tags: ["kid-friendly"], blurb: "a sweet treat for birthday parties and casual gatherings" }],
+    // Coffee-and-liqueur based — deliberately NOT tagged for a younger crowd.
+    ["Tiramisu", 7],
+    ["Carrot Cake", 7, { useCases: ["birthday party", "family gathering", "sweet treat"], tags: ["crowd-pleaser"], blurb: "a crowd-pleasing celebration cake for birthdays and family gatherings" }] ] },
+  { category: "sides", subcategory: "Appetizers", kind: "side", items: [
+    ["Shrimp Cocktail", 9], ["Stuffed Mushrooms", 7],
+    ["Meatballs", 6, { useCases: SHAREABLE, tags: KID_TAGS, blurb: "party meatballs for finger-food spreads and game nights" }],
+    ["Spinach Artichoke Dip", 7, { useCases: SHAREABLE, tags: ["crowd-pleaser", "finger-food", "party"], blurb: "a shareable dip for party spreads and game nights" }] ] },
   { category: "sides", subcategory: "Pantry", kind: "pantry", items: [["Steak Seasoning", 6], ["BBQ Rub", 6], ["Steak Sauce", 7], ["Steak Marinade", 6], ["Finishing Salt", 8]] },
   // GIFTS
   { category: "gifts", subcategory: "Gift Boxes", kind: "gift", items: [["Classic Gift Box", 90], ["Best Sellers Box", 100], ["Steak & Sides Box", 95]] },
@@ -240,9 +290,15 @@ const FAMILIES: Family[] = [
   { category: "gifts", subcategory: "Premium", kind: "gift", items: [["Connoisseur Gift Set", 130], ["Wagyu Lover Box", 180], ["Grand Steakhouse Box", 150]] },
   // SEASONAL
   { category: "seasonal", subcategory: "Holiday", kind: "seasonal", items: [["Holiday Feast Bundle", 130], ["Christmas Dinner Box", 140], ["Thanksgiving Turkey Bundle", 120]] },
-  { category: "seasonal", subcategory: "Summer", kind: "seasonal", items: [["Summer Grilling Bundle", 90], ["July 4th Cookout Box", 95], ["Backyard Party Pack", 85]] },
+  { category: "seasonal", subcategory: "Summer", kind: "seasonal", items: [
+    ["Summer Grilling Bundle", 90],
+    ["July 4th Cookout Box", 95, { useCases: ["kids party", "family gathering", "feeding a crowd", "backyard cookout"], tags: ["crowd-pleaser", "party"], blurb: "a cookout spread for a crowd of all ages" }],
+    ["Backyard Party Pack", 85, { useCases: ["kids party", "teen gathering", "birthday party", "family gathering", "feeding a crowd"], tags: ["kid-friendly", "crowd-pleaser", "party"], blurb: "everything for a backyard party — built to feed a crowd of all ages" }] ] },
   { category: "seasonal", subcategory: "Romantic", kind: "seasonal", items: [["Valentine's Surf & Turf", 80], ["Date Night for Two", 75]] },
-  { category: "seasonal", subcategory: "Bundles", kind: "seasonal", items: [["New Year's Feast", 120], ["Game Day Bundle", 70], ["Weeknight Dinner Pack", 60]] },
+  { category: "seasonal", subcategory: "Bundles", kind: "seasonal", items: [
+    ["New Year's Feast", 120],
+    ["Game Day Bundle", 70, { useCases: ["game night", "teen gathering", "feeding a crowd", "casual snacking", "party appetizer"], tags: ["crowd-pleaser", "party"], blurb: "a game-day spread for teen gatherings and casual entertaining" }],
+    ["Weeknight Dinner Pack", 60]] },
 ];
 
 // Build the full variant space, then deterministically shuffle + slice.
@@ -255,15 +311,16 @@ interface Variant {
   qual: string;
   qualMult: number;
   pack: number;
+  profile?: ItemProfile;
 }
 
 const variants: Variant[] = [];
 for (const fam of FAMILIES) {
   const k = KINDS[fam.kind];
-  for (const [base, basePrice] of fam.items) {
+  for (const [base, basePrice, profile] of fam.items) {
     for (const [qual, qualMult] of k.quals) {
       for (const pack of k.packs) {
-        variants.push({ category: fam.category, subcategory: fam.subcategory, kind: fam.kind, base, basePrice, qual, qualMult, pack });
+        variants.push({ category: fam.category, subcategory: fam.subcategory, kind: fam.kind, base, basePrice, qual, qualMult, pack, profile });
       }
     }
   }
@@ -288,9 +345,11 @@ function toProduct(v: Variant, i: number): Product {
   const discounted = chance(0.3);
   const rating = Math.round((4.2 + rng() * 0.7) * 10) / 10;
   const reviewsCount = Math.floor(20 + rng() * rng() * 3200);
-  const useCases = [...new Set(k.useCases)].slice(0, 5);
+  // Item-specific vocabulary first so it survives the cap (the kind's generic
+  // terms are the ones we can afford to lose).
+  const useCases = [...new Set([...(v.profile?.useCases ?? []), ...k.useCases])].slice(0, 7);
   const qualTags = v.qual.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 2);
-  const tags = [...new Set([...k.tags, ...qualTags, v.subcategory.toLowerCase().replace(/[^a-z]+/g, "-")])].slice(0, 8);
+  const tags = [...new Set([...(v.profile?.tags ?? []), ...k.tags, ...qualTags, v.subcategory.toLowerCase().replace(/[^a-z]+/g, "-")])].slice(0, 10);
   const img = `https://placehold.co/600x400/${CATEGORY_COLOR[v.category]}/FFFFFF?text=${encodeURIComponent(name)}`;
 
   const product: Product = {
@@ -298,8 +357,15 @@ function toProduct(v: Variant, i: number): Product {
     name,
     category: v.category,
     subcategory: v.subcategory,
-    description: `${effQual ? `${effQual} ` : ""}${v.base.toLowerCase()}${packWord ? `, ${packWord.toLowerCase()}` : ""} — premium ${catName.toLowerCase()} from Omaha Steaks.`,
-    longDescription: `Our ${effQual ? `${effQual.toLowerCase()} ` : ""}${v.base.toLowerCase()} is hand-selected for quality and flavor. ${
+    // `description` IS part of the embedding text (see productEmbeddingText), so
+    // the per-item blurb is what gives each family a distinct semantic signature
+    // instead of every generated SKU sharing one generic "premium <category>" tail.
+    description: `${effQual ? `${effQual} ` : ""}${v.base.toLowerCase()}${packWord ? `, ${packWord.toLowerCase()}` : ""} — ${
+      v.profile?.blurb ?? `premium ${catName.toLowerCase()} from Omaha Steaks`
+    }.`,
+    // Not embedded — display copy only. Em-dash instead of a verb so the phrasing
+    // stays correct for both singular and plural base names.
+    longDescription: `Our ${effQual ? `${effQual.toLowerCase()} ` : ""}${v.base.toLowerCase()} — hand-selected for quality and flavor. ${
       useCases.length ? `Perfect for ${useCases.slice(0, 2).join(" and ")}.` : ""
     } Flash-frozen at peak freshness and delivered to your door.`,
     price,
@@ -308,6 +374,9 @@ function toProduct(v: Variant, i: number): Product {
     images: [img],
     tags,
     useCases,
+    // Variant family (pack sizes + grades of the same base item) — lets
+    // recommend.ts cap how many near-identical variants reach the grid.
+    family: v.base,
     ...(k.protein
       ? { nutritionalInfo: { calories: k.protein.calories, protein: k.protein.protein, fat: k.protein.fat, carbs: 0, sodium: 90 } }
       : {}),

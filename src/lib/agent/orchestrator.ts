@@ -2,6 +2,7 @@
 // routes tool calls to executors, and collects UI side-channel data.
 import type Anthropic from "@anthropic-ai/sdk";
 import type { AgentAction, Product } from "../types";
+import { productFamily } from "../db/products";
 import { sessionStore } from "../db/session";
 import { trace } from "../debug";
 import { getAnthropic, getModel } from "./llm";
@@ -12,8 +13,9 @@ import type { RecReason } from "./recommend";
 
 const MAX_STEPS = 6;
 const MAX_TOKENS = 800;
-/** Max product cards surfaced to the UI grid per turn. */
-const MAX_PRODUCTS = 10;
+/** Max product cards surfaced to the UI grid per turn. Sized so a multi-course
+ * answer (mains + sides + dessert, each from its own search) isn't truncated. */
+const MAX_PRODUCTS = 12;
 
 export interface AgentTurnInput {
   message: string;
@@ -39,6 +41,31 @@ function cartSummaryText(sessionId: string): string | undefined {
   const total = cart.reduce((s, i) => s + i.product.price * i.quantity, 0).toFixed(2);
   const items = cart.map((i) => `${i.quantity}× ${i.product.name}`).join(", ");
   return `${count} item${count === 1 ? "" : "s"} ($${total}): ${items}`;
+}
+
+/**
+ * Spend the card budget on distinct products: one per variant family first, then
+ * fill any leftover slots with further variants, preserving the incoming order
+ * within each pass.
+ *
+ * recommendProducts caps variants per search, but a multi-course turn runs several
+ * searches and each contributes its own — so without this, a 4-course answer spent
+ * most of its slots on pack-size duplicates (Burgers 8-Pack *and* 16-Pack, …) and
+ * the sides and desserts the reply named never got a card.
+ */
+function capByFamily(products: Product[], limit: number): Product[] {
+  const firstOfFamily: Product[] = [];
+  const extraVariants: Product[] = [];
+  const seen = new Set<string>();
+  for (const p of products) {
+    const family = productFamily(p);
+    if (seen.has(family)) extraVariants.push(p);
+    else {
+      seen.add(family);
+      firstOfFamily.push(p);
+    }
+  }
+  return [...firstOfFamily, ...extraVariants].slice(0, limit);
 }
 
 /** Lightweight, no-extra-LLM-call follow-up suggestions based on turn context. */
@@ -163,7 +190,7 @@ export async function runAgent(
   // its reply (main → sides → dessert, etc.), so the grid matches the prose.
   // Named items float to the top and survive the cap; un-named items trail.
   const ordered = orderProductsByMention(collected.products, responseText);
-  const shown = ordered.slice(0, MAX_PRODUCTS);
+  const shown = capByFamily(ordered, MAX_PRODUCTS);
 
   // Per-turn breakdown of where each shown card came from (search match,
   // history-personalized, injected marketing, popular fallback; "other" =
