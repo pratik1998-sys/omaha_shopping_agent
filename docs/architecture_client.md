@@ -41,7 +41,7 @@ Two proven techniques work together: **semantic search** (finds products by mean
 
 ## 4. Proven at Scale
 
-- **1,000 products** across 7 categories and 30 subcategories, fully indexed for search.
+- **1,000 products** across 7 categories and 31 subcategories, fully indexed for search.
 - Semantic relevance verified (e.g. "grass-fed," "wagyu," "romantic dinner" surface the right items among hundreds of distractors).
 - Search responses in the sub-second range from the hosted index.
 - This scale test confirms the architecture is ready to grow toward the full Omaha Steaks catalog.

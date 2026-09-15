@@ -3,7 +3,7 @@
 Category- and subcategory-level distribution of the product catalog used by the
 shopping agent + Upstash Vector index.
 
-- **Total:** 1,000 products across **7 categories / 30 subcategories**
+- **Total:** 1,000 products across **7 categories / 31 subcategories** (31 category+subcategory pairs; 30 distinct subcategory *names* — `Combos` appears under both Beef and Seafood)
 - **Composition:** 56 curated demo products (`prod_*` ids, [products.json](../src/data/products.json)) + 944 generated SKUs (`gen_*` ids, [products.generated.json](../src/data/products.generated.json), produced by [generate-catalog.ts](../src/scripts/generate-catalog.ts))
 - All 1,000 are embedded/indexed in Upstash Vector for semantic search.
 
@@ -99,14 +99,21 @@ Attaching this per *item* rather than per *kind* does double duty: it supplies t
 missing terms **and** gives each family a distinct semantic signature, so one
 family can no longer stand in for every other.
 
+Counts below are products whose **embedded text** (`name` + `description` +
+`longDescription` + `tags` + `useCases`) contains the term as a substring, measured
+over the combined 1,000-product catalog before and after the vocabulary pass
+(commit `3267721`). Keep this methodology when refreshing the table — an earlier
+revision measured two rows differently (`crowd-pleaser` as an exact tag, `birthday
+party`'s before-column as just `birthday`) and reported 0/138 and 2 for them.
+
 | Term | Products before | after |
 |---|---:|---:|
 | `kids` | 1 | 103 |
 | `teen` | 0 | 120 |
 | `kid-friendly` | 0 | 120 |
-| `crowd-pleaser` | 0 | 138 |
+| `crowd-pleaser` | 1 | 139 |
 | `finger food` | 0 | 77 |
-| `birthday party` | 2 | 92 |
+| `birthday party` | 0 | 92 |
 | `casual snacking` | 0 | 104 |
 | distinct `useCases` sets | 70 | 85 |
 
@@ -130,7 +137,7 @@ variants so one family can't fill the grid.
 ## Notes
 
 - **Beef-heavy by design** (~38%) — realistic for a steak-first retailer. Within beef, Steaks dominate because the generator expands base cuts (Filet Mignon, Ribeye, NY Strip, Porterhouse, T-Bone, Top Sirloin, Flat Iron, Flank, Skirt, Hanger, Tri-Tip, Denver, Picanha, Chuck Eye, Bavette) × grades (Choice / Prime / USDA Prime / Dry-Aged / Grass-Fed / Wagyu) × pack sizes (2/4/6/8).
-- The 1,000 products span only **370 name families**, so pack-size and grade variants carry near-identical embedding text — the reason the variety caps exist.
+- The 1,000 products collapse to just **133 variant families** (distinct `productFamily()` keys — the largest are `ribeye` 21, `t-bone` 20, `filet mignon` 19; only 14 families are a single product). Every pack size and grade of one base item therefore carries near-identical embedding text — the reason the variety caps exist. Re-measure with `productFamily()` from [products.ts](../src/lib/db/products.ts), not by counting distinct names (998) or pack-stripped names (518), which overstate the variety the retrieval layer actually sees.
 - Every subcategory declared in [categories.json](../src/data/categories.json) is populated (verified by `npm run validate`).
 - Distribution is **deterministic** (seeded generator), so re-running `npm run generate:catalog` reproduces the same catalog.
 
@@ -157,3 +164,9 @@ them stable and a plain upsert replaces every vector with nothing orphaned.
 *Snapshot generated 2026-08-28 from the combined catalog (counts unchanged from the
 2026-07-09 snapshot — the occasion-vocabulary regeneration is deterministic and kept
 every id and category count stable).*
+
+*Figures re-verified against the catalog on disk 2026-09-16: all category and
+subcategory counts confirmed exact; the subcategory total corrected 30 → 31, the
+variant-family count 370 → 133, and two vocabulary rows re-measured on the table's
+stated methodology. The `328` generic-tail and `63 → 81` distinct-tail figures were
+confirmed correct.*

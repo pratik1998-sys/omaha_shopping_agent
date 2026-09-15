@@ -58,7 +58,7 @@ graph TB
 - **UI Library**: React 19
 - **Styling**: Tailwind CSS v4 + hand-rolled UI primitives (`lucide-react`, `clsx`, `tailwind-merge`) — no external component kit
 - **State Management**: Zustand
-- **Chat UI**: Custom chat component consuming an NDJSON stream (typewriter-style rendering)
+- **Chat UI**: Custom chat component consuming an NDJSON stream of live token deltas
 
 ### Backend
 - **Runtime**: Node.js (Next.js Route Handlers, `runtime = "nodejs"`)
@@ -147,7 +147,7 @@ The catalog is the **record store** (JSON), while Upstash holds only vectors + l
 }
 ```
 
-**Catalog scale (POC):** **1,000 products** — 56 hand-curated (`prod_*`) + 944 deterministically generated (`gen_*`) — across **7 categories / 30 subcategories**, all indexed in Upstash. (See [catalog-distribution.md](catalog-distribution.md).)
+**Catalog scale (POC):** **1,000 products** — 56 hand-curated (`prod_*`) + 944 deterministically generated (`gen_*`) — across **7 categories / 31 subcategories**, all indexed in Upstash. (See [catalog-distribution.md](catalog-distribution.md).)
 
 ### 4. Session & Personalization
 
@@ -188,7 +188,7 @@ sequenceDiagram
     Orchestrator->>Orchestrator: personalize + inject marketing + tag reasons
     Orchestrator->>Claude: tool_result (compact product briefs)
     Claude-->>Orchestrator: natural-language answer
-    Orchestrator->>Orchestrator: reorder cards to match reply, cap 10
+    Orchestrator->>Orchestrator: reorder cards to match reply, then cap 12
     Orchestrator-->>ChatUI: text stream + {products, action, suggestions} trailer
     ChatUI-->>User: reply + product cards in chat & grid
 ```
@@ -209,7 +209,7 @@ flowchart TD
     E --> B
     F --> B
     G --> B
-    H --> I[Accumulate products, dedup, cap 10, reorder to match reply]
+    H --> I[Accumulate products, dedup, reorder to match reply, cap 12 one-per-family first]
     I --> J[Stream reply + trailer to UI]
 ```
 
@@ -219,7 +219,7 @@ flowchart TD
 1. `search_products` tool → `recommendProducts`
 2. Upstash semantic search (query embedded server-side) + metadata filters
 3. Personalization boost + marketing injection
-4. Return up to ~10 ranked products, each tagged with a reason
+4. Return up to ~10 ranked products **per search** (`limit` default 9 + the injected marketing item; schema caps `limit` at 12), each tagged with a reason. Distinct from the **per-turn** card cap of 12, which applies after products from every search in the turn are merged.
 
 ### Feature 2 — Contextual Add-to-Cart
 The agent resolves references ("the ribeye", "the middle one", "the second option") to a concrete product id from the most recent results, adds it, and confirms in natural language.
@@ -241,7 +241,7 @@ const PERSONALIZATION_BOOST = 0.05;       // added to score for recently-browsed
 
 ## Data Model
 
-**Categories (7):** Beef, Pork, Seafood, Poultry, Sides & Appetizers, Gift Packages, Seasonal Specials — 30 subcategories total.
+**Categories (7):** Beef, Pork, Seafood, Poultry, Sides & Appetizers, Gift Packages, Seasonal Specials — 31 subcategories total (30 distinct names; `Combos` appears under both Beef and Seafood).
 
 **Embedding text** (composed per product, embedded by Upstash):
 ```typescript
@@ -260,8 +260,9 @@ All routes are Next.js Route Handlers under `/api`:
 
 ```
 POST /api/chat                 # agent turn — streams NDJSON:
-                               #   {type:"start"} {type:"text",delta} …
-                               #   {type:"meta", products, reasons, action, suggestions, cart}
+                               #   {type:"start", sessionId}
+                               #   {type:"text", delta, reset?} …   (live token deltas)
+                               #   {type:"meta", products, reasons, action, suggestions, toolCalls, cart}
                                #   {type:"done"} | {type:"error", message}
 GET  /api/session?sessionId=   # get/create a session
 POST /api/session              # create a session
@@ -270,6 +271,12 @@ POST /api/cart                 # add/remove item
 GET  /api/products/search?q=&category=&limit=
 GET  /api/products/[id]        # product details
 ```
+
+**The `reset` flag on `text` events.** Claude sometimes emits a short "let me look
+that up" preamble before calling a tool, and only the *last* text-emitting step is
+the real answer. The orchestrator marks the first delta of a later text segment
+`reset: true`, telling the client to clear what it has shown and stream the final
+answer into a clean bubble; the flag is omitted (falsy) for normal appends.
 
 ## Agent Function Definitions (actual schemas)
 
@@ -296,7 +303,7 @@ Category enum: `beef | pork | seafood | poultry | sides | gifts | seasonal`.
 │  [User Message]                         │
 │  [Agent Response]                       │
 │  ┌───────┐ ┌───────┐ ┌───────┐         │
-│  │Product│ │Product│ │Product│  … (≤10)│
+│  │Product│ │Product│ │Product│  … (≤12)│
 │  └───────┘ └───────┘ └───────┘         │
 ├─────────────────────────────────────────┤
 │  Type your message…              [Send] │
@@ -342,8 +349,21 @@ NEXT_PUBLIC_APP_URL          # for navigation links
 > Retrieval was moved to Upstash specifically so the serverless function stays within Vercel's 250 MB limit (the local embedding model's native libraries exceeded it). No `OPENAI_API_KEY`, `PINECONE_API_KEY`, or Redis are used.
 
 ### Performance
-- **Current:** the tool-use loop runs to completion, then the reply is chunk-streamed (typewriter effect). Upstash query ≈ 400–500 ms; a typical turn is 1–3 gateway round-trips.
-- **Planned optimizations:** real token streaming of the final answer, parallel execution of batched tool calls, and prompt caching — to cut perceived latency.
+
+Two of the three planned latency optimizations have shipped. Full measurements and
+method in [latency-optimization.md](latency-optimization.md).
+
+**Shipped:**
+
+- **Real token streaming.** Each loop step calls `anthropic.messages.stream(...)` and forwards `text` deltas live through `runAgent`'s `onTextDelta` callback to the NDJSON `text` events; `await stream.finalMessage()` still yields the assembled message for the unchanged tool-handling logic. The earlier "fake stream" (await the whole turn, then replay the finished text in 16-char chunks behind a `sleep(10)`) is gone, along with ~100–200 ms/turn of pure overhead. **Time-to-first-token dropped from the whole turn (~5–8 s) to ~1.6–1.8 s** — the first token of the final round-trip.
+- **Parallel tool execution.** A step's batched tool calls run under `Promise.all(...)`, then fold back in original order so product accumulation stays deterministic (de-dup by id, first reason wins). Two `search_products` in one step now cost ~1× the ~450 ms Upstash latency instead of ~2×, which is what makes the multi-course "one search per course" prompting strategy affordable.
+
+**Still open:**
+
+- **Prompt caching (`cache_control`)** on the system prompt + tool schemas — worth it only if the org gateway forwards Anthropic `cache_control`. Probe `usage.cache_read_input_tokens` before investing. Not implemented.
+- The tool-decision round-trip(s) *before* the final answer still block: streaming cuts time-to-first-token, not the number of round-trips. A "Searching…" status event during tool steps would improve perceived progress.
+
+**Baseline figures:** Upstash query ≈ 400–500 ms; a typical turn is 1–3 gateway round-trips.
 
 ## Demo Scenarios
 
@@ -359,7 +379,7 @@ NEXT_PUBLIC_APP_URL          # for navigation links
 ## Risk Mitigation
 
 1. **LLM hallucination** → strict grounding rules + product-id validation; empty results fall back to popular items.
-2. **Latency** → chunked responses today; real streaming + parallel tools + caching planned.
+2. **Latency** → real token streaming (time-to-first-token ~1.6–1.8 s) + parallel execution of batched tool calls, both shipped; prompt caching still open, pending a gateway `cache_control` probe.
 3. **Poor matches** → semantic search with a similarity threshold and keyword fallback; popular-items fallback.
 4. **Gateway rate limits** → the shared org key enforces per-minute token limits; production should use a dedicated/raised-limit key. The SDK retries transient errors.
 5. **Serverless size limits** → retrieval offloaded to Upstash (lesson learned during deploy).
