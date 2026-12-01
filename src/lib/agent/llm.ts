@@ -15,7 +15,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 let client: Anthropic | null = null;
 
-const DEFAULT_MODEL = "claude-sonnet-4-6";
+const DEFAULT_MODEL = "claude-sonnet-5-5";
 
 /** Model id the gateway expects; override per-instance with ANTHROPIC_MODEL. */
 export function getModel(): string {
