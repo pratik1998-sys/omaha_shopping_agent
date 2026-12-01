@@ -15,7 +15,9 @@ export async function POST() {
 
 export async function GET(req: Request) {
   const sessionId = new URL(req.url).searchParams.get("sessionId") ?? undefined;
-  // getOrCreate lets a client re-bind a sessionId it kept in localStorage.
+  // getOrCreate lets a client re-bind a sessionId it kept in localStorage. The cart
+  // and history come back only if this server instance still holds that session;
+  // otherwise the id gets a fresh, empty one.
   const session = sessionStore.getOrCreate(sessionId);
   return NextResponse.json({
     sessionId: session.sessionId,

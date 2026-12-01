@@ -3,8 +3,10 @@
 //
 // SCALABILITY: callers depend only on the SessionStore interface. Production
 // swaps the exported `sessionStore` for a Redis/Postgres-backed impl — no caller
-// changes. In-memory state is per server instance and resets on restart; the
-// client keeps a localStorage cart mirror as the agreed POC fallback.
+// changes. In-memory state is per server instance: it is lost on restart or cold
+// start and is not shared across serverless instances. The browser keeps only the
+// session id in localStorage — the cart and search history are NOT mirrored
+// client-side, so they come back empty after a reset.
 import { nanoid } from "nanoid";
 import type { CartItem, Product, SearchQuery, UserPreferences, UserSession } from "../types";
 import { getProductsByIds } from "./products";
@@ -56,7 +58,9 @@ class InMemorySessionStore implements SessionStore {
         existing.lastActivity = Date.now();
         return existing;
       }
-      // Honor a client-supplied id (e.g. from localStorage) so the cart re-binds.
+      // Honor a client-supplied id (e.g. from localStorage). This re-binds the cart
+      // only while this server instance still holds the session; after a restart or
+      // on another instance the id simply gets a fresh, empty session.
       const now = Date.now();
       const session: UserSession = {
         sessionId,

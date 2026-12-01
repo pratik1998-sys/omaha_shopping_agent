@@ -1,5 +1,6 @@
 // Client state for the shopping assistant: session, chat messages, cart.
-// Consumes the /api/chat NDJSON stream and mirrors the cart to localStorage.
+// Consumes the /api/chat NDJSON stream. localStorage holds only the session id;
+// the cart lives server-side (SessionStore) and is not mirrored here.
 "use client";
 import { nanoid } from "nanoid";
 import { create } from "zustand";

@@ -1,14 +1,18 @@
 // Chat endpoint — runs the agent and streams the result as newline-delimited
 // JSON (NDJSON). Event shapes (one JSON object per line):
 //   { "type": "start",  "sessionId": "..." }
-//   { "type": "text",   "delta": "..." }            (repeated — the reply, chunked)
-//   { "type": "meta",   "products": [...], "action": {...}|null, "suggestions": [...], "cart": {...} }
+//   { "type": "text",   "delta": "...", "reset"?: true }   (repeated, live as the model generates)
+//   { "type": "meta",   "products": [...], "reasons": {...}, "action": {...}|null,
+//                       "suggestions": [...], "toolCalls": ["name", ...], "cart": {...} }
 //   { "type": "error",  "message": "..." }
 //   { "type": "done" }
 //
-// The tool-use loop runs to completion (tool calls are fast/local); we then
-// stream the final natural-language answer in chunks for a typing feel, and send
-// products/action/suggestions as a trailer.
+// Text deltas are forwarded live from runAgent's onTextDelta while the tool-use
+// loop is still running. `reset: true` marks the first delta of a later text
+// segment: the client replaces an earlier pre-tool preamble instead of appending.
+// products / reasons / action / suggestions arrive once, in the `meta` trailer,
+// after the loop finishes. The client-side parser is src/lib/store/useStore.ts —
+// change the two together.
 import { cartSnapshot } from "@/lib/api/cart";
 import { runAgent } from "@/lib/agent/orchestrator";
 import { sessionStore } from "@/lib/db/session";
@@ -16,8 +20,9 @@ import { trace } from "@/lib/debug";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Agent turns make 1-3 gateway round-trips (+ possible cold-start model load),
-// so allow more than the default serverless budget.
+// A turn is 1 gateway round-trip when no tool is called and 2+ when the agent
+// searches (capped at MAX_STEPS in the orchestrator), so allow more than the
+// default serverless budget.
 export const maxDuration = 60;
 
 interface ChatBody {

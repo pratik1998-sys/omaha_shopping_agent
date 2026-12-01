@@ -3,10 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Transformers.js ships native/onnx deps that must not be bundled by webpack/turbopack.
   // NOTE: onnxruntime-node's native libs (~hundreds of MB) exceed Vercel's 250MB
-  // serverless function limit, so we do NOT bundle them. On Vercel the local
-  // model can't load → search degrades to keyword (see embeddings.ts/vector.ts).
-  // For real semantic search in production, swap EmbeddingProvider to a hosted
-  // embedding API (no native deps).
+  // serverless function limit, so we do NOT bundle them. That is why production
+  // search runs on Upstash Vector (hosted, built-in embeddings): vector.ts selects
+  // it whenever UPSTASH_VECTOR_REST_URL is set. Without it, the local model can't
+  // load on Vercel and search degrades to keyword-only (see embeddings.ts/vector.ts).
   serverExternalPackages: ["@huggingface/transformers"],
   // embeddings.json is 7.7MB of precomputed MiniLM vectors used ONLY by the local
   // in-memory store. In any deployment with UPSTASH_VECTOR_REST_URL set, vector.ts
