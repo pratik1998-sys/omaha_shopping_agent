@@ -69,7 +69,7 @@ API is stateless, so each request re-sends the full conversation so far.
 
 Each request (`anthropic.messages.stream` — see §2) sends four things **every step**:
 
-- **`model`** — `getModel()` (the gateway's `claude-sonnet-4-6`).
+- **`model`** — `getModel()` (`ANTHROPIC_MODEL`, default `claude-sonnet-5-5`).
 - **`system`** — the grounded system prompt, rebuilt each step with a live **cart
   summary** (`cartSummaryText`), so Claude always knows what's in the cart.
 - **`tools`** — the 8 tool schemas from `toolSchemas()` (name + description + JSON
@@ -239,8 +239,10 @@ Returns: `responseText` = that sentence, `products` = [Grill Master Collection],
   reset?}` NDJSON events and still sends `products` / `productReasons` / `action`
   / `suggestions` as a structured `meta` trailer once the loop finishes. What
   streaming does *not* remove is the tool-decision round-trip(s) before the final
-  answer: it cuts time-to-first-token (~5–8 s → ~1.6–1.8 s), not the number of
-  round-trips. See [latency-optimization.md](latency-optimization.md).
+  answer, so it helps only as much as the answer takes to generate. On a turn
+  that searches, the first token waits for two gateway round-trips (measured
+  median ~6–7 s on 2026-12-01, vs ~1 s when no tool is called) and the answer then
+  arrives within ~0.3 s. See [latency-optimization.md](latency-optimization.md).
 - **Grounding:** tools are the only way to reference real products; `executeTool`
   never throws (invalid args / missing products come back as `tool_result`
   errors), so the model can recover instead of fabricating.

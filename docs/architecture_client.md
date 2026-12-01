@@ -50,7 +50,7 @@ Two proven techniques work together: **semantic search** (finds products by mean
 
 | Layer | What we use | Why it matters |
 |---|---|---|
-| AI model | **Claude Sonnet 4.6**, via the **organization's approved AI gateway** | Enterprise-governed access; no third-party AI accounts or data leaving approved channels |
+| AI model | **Claude Sonnet 5.5**, via the **organization's approved AI gateway** | Enterprise-governed access; no third-party AI accounts or data leaving approved channels |
 | Search | **Hosted vector database** with built-in embeddings | Managed, scalable semantic search; no extra AI keys to manage |
 | Application | **Next.js / React**, deployed on **Vercel** | Modern, widely-supported web stack; fast to host and iterate |
 | Data & sessions | Catalog + session handling (POC-grade, swappable) | Deliberately isolated so production can plug into real systems |

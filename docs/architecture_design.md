@@ -6,7 +6,7 @@
 
 An AI-powered shopping agent for Omaha Steaks that lets customers discover products, add to cart, navigate the site, and receive personalized + promotional suggestions — all through natural-language chat. The solution uses a **hybrid approach: RAG (Retrieval-Augmented Generation) for semantic product discovery + LLM tool-calling for actionable e-commerce operations**.
 
-The POC is live on Vercel, runs on **Claude Sonnet 4.6 through the organization's Anthropic-native LLM gateway**, retrieves over a **hosted vector database (Upstash Vector)**, and has been stress-tested at a **1,000-product catalog**. Every POC-grade choice sits behind a **provider interface**, so the path to production is a set of localized, single-file swaps rather than a rewrite.
+The POC is live on Vercel, runs on **Claude Sonnet 5.5 through the organization's Anthropic-native LLM gateway**, retrieves over a **hosted vector database (Upstash Vector)**, and has been stress-tested at a **1,000-product catalog**. Every POC-grade choice sits behind a **provider interface**, so the path to production is a set of localized, single-file swaps rather than a rewrite.
 
 ## Solution Architecture Overview
 
@@ -26,7 +26,7 @@ graph TB
     end
 
     subgraph "AI Layer"
-        LLM[Claude Sonnet 4.6 via org Anthropic gateway]
+        LLM[Claude Sonnet 5.5 via org Anthropic gateway]
         VectorDB[(Upstash Vector — built-in embeddings)]
     end
 
@@ -67,7 +67,7 @@ graph TB
 - **Session Management**: In-memory store keyed by `sessionId`, mirrored to browser `localStorage`
 
 ### AI/ML Components
-- **LLM**: **Claude Sonnet 4.6** (`ANTHROPIC_MODEL`, default `claude-sonnet-4-6`) via the **organization's Anthropic-native gateway (IBM Consulting Advantage "Coding Agent" API)** — base URL + Bearer auth token, no direct vendor key
+- **LLM**: **Claude Sonnet 5.5** (`ANTHROPIC_MODEL`, default `claude-sonnet-5-5`) via the **organization's Anthropic-native gateway (IBM Consulting Advantage "Coding Agent" API)** — base URL + Bearer auth token, no direct vendor key
 - **Embeddings**: Upstash Vector's **built-in `openai/text-embedding-3-small`** (server-side; no separate embedding key). Local-dev fallback: in-memory cosine over **MiniLM (`@huggingface/transformers`, `Xenova/all-MiniLM-L6-v2`, 384-dim)**
 - **Agent framework**: **Custom orchestrator** — a Claude-native tool-use loop. No LangChain.
 - **Function calling**: Native Claude tool use, with **Zod** schemas validating every tool call
@@ -341,7 +341,7 @@ The `VectorStore` interface also leaves room for **hybrid search** (semantic + l
 ```
 ANTHROPIC_BASE_URL           # org gateway root (SDK appends /v1/messages)
 ANTHROPIC_AUTH_TOKEN         # gateway Bearer token (Coding Agent key)
-ANTHROPIC_MODEL              # claude-sonnet-4-6
+ANTHROPIC_MODEL              # claude-sonnet-5-5
 UPSTASH_VECTOR_REST_URL
 UPSTASH_VECTOR_REST_TOKEN
 NEXT_PUBLIC_APP_URL          # for navigation links
@@ -355,15 +355,30 @@ method in [latency-optimization.md](latency-optimization.md).
 
 **Shipped:**
 
-- **Real token streaming.** Each loop step calls `anthropic.messages.stream(...)` and forwards `text` deltas live through `runAgent`'s `onTextDelta` callback to the NDJSON `text` events; `await stream.finalMessage()` still yields the assembled message for the unchanged tool-handling logic. The earlier "fake stream" (await the whole turn, then replay the finished text in 16-char chunks behind a `sleep(10)`) is gone, along with ~100–200 ms/turn of pure overhead. **Time-to-first-token dropped from the whole turn (~5–8 s) to ~1.6–1.8 s** — the first token of the final round-trip.
+- **Real token streaming.** Each loop step calls `anthropic.messages.stream(...)` and forwards `text` deltas live through `runAgent`'s `onTextDelta` callback to the NDJSON `text` events; `await stream.finalMessage()` still yields the assembled message for the unchanged tool-handling logic. The earlier "fake stream" (await the whole turn, then replay the finished text in 16-char chunks behind a `sleep(10)`) is gone, along with ~100–200 ms/turn of pure overhead. On a reply with no tool calls the first token now arrives in ~1 s. On a turn that searches, the first token is still gated by the tool-decision round-trip, the search and the answer round-trip, so it lands at a median of ~6–7 s, and the whole answer then arrives within ~0.3 s — streaming saves little on those turns. (The original July 2026 measurement of ~1.6–1.8 s did not reproduce; the model it ran on was not recorded, and the then-default was `claude-sonnet-4-6`. See [Measured latency](#measured-latency-2026-12-01).)
 - **Parallel tool execution.** A step's batched tool calls run under `Promise.all(...)`, then fold back in original order so product accumulation stays deterministic (de-dup by id, first reason wins). Two `search_products` in one step now cost ~1× the ~450 ms Upstash latency instead of ~2×, which is what makes the multi-course "one search per course" prompting strategy affordable.
 
 **Still open:**
 
-- **Prompt caching (`cache_control`)** on the system prompt + tool schemas — worth it only if the org gateway forwards Anthropic `cache_control`. Probe `usage.cache_read_input_tokens` before investing. Not implemented.
-- The tool-decision round-trip(s) *before* the final answer still block: streaming cuts time-to-first-token, not the number of round-trips. A "Searching…" status event during tool steps would improve perceived progress.
+- **Prompt caching (`cache_control`)** — gateway behaviour is now known: every response reports `cache_read_input_tokens` ≈ 2,800 (the system prompt + 8 tool schemas) even though the app sends no `cache_control`, so that prefix is already cached upstream. Explicit `cache_control` is therefore unlikely to move latency; what remains is output tokens (the model writing out several tool calls) and the second round-trip. Not implemented, and probably not worth it.
+- **Tool-decision round-trip before the answer.** Streaming only helps when the answer itself takes a while to generate. On a turn that searches, the user sees bare typing dots for ~5–9 s before the first token. A "Searching…" status event during tool steps would fill that gap and is the cheapest perceived-latency fix — **not implemented**.
 
-**Baseline figures:** Upstash query ≈ 400–500 ms; a typical turn is 1–3 gateway round-trips.
+**Baseline figures:** Upstash query ≈ 400–500 ms (July 2026 benchmark; not re-measured since). A turn with no tools is 1 gateway round-trip; a turn that searches is 2 (11 traced turns; longer chains are possible but were not seen).
+
+#### Measured latency (2026-12-01)
+
+Local `next start` → org gateway → live Upstash index, model `claude-sonnet-5-5`; 10 distinct prompts per case in interleaved order, 3 warm-ups discarded. Request to first streamed `text` event, and to the end of the turn:
+
+| Turn type | First token, median (min–max) | Whole turn, median |
+|---|---|---|
+| No tools called | 0.98 s (0.38–1.78) | 2.16 s |
+| Search (2–6 `search_products` calls) | 6.92 s (4.66–9.31) | 7.22 s |
+| Multi-course (3–4 searches) | 6.59 s (5.85–9.68) | 6.82 s |
+
+- A bare gateway call that decides which tools to call (real system prompt + 8 schemas) took a median 2.75 s (1.59–4.26 s, n=10), with its first stream event at ~1.1 s. A tool turn needs a second round-trip after the search results, so the gateway accounts for a large share of the ~6.6–6.9 s; the remainder is not attributed.
+- First-token latency crept up over the run (≈4.7 s → ≈9.3 s on search turns): consistent with rising gateway load, but not provable from 10 points.
+- **Do not benchmark with a repeated prompt.** Re-sending one identical prompt gave a 2.6 s median (n=6) against 6.9 s for distinct prompts; something upstream appears to cache repeated requests.
+- Not measured: a deployed Vercel instance (same model, different network path), the earlier `claude-sonnet-4-6`, or concurrent load. Method and detail in [latency-optimization.md](latency-optimization.md).
 
 ## Demo Scenarios
 
@@ -379,7 +394,7 @@ method in [latency-optimization.md](latency-optimization.md).
 ## Risk Mitigation
 
 1. **LLM hallucination** → strict grounding rules + product-id validation; empty results fall back to popular items.
-2. **Latency** → real token streaming (time-to-first-token ~1.6–1.8 s) + parallel execution of batched tool calls, both shipped; prompt caching still open, pending a gateway `cache_control` probe.
+2. **Latency** → real token streaming + parallel execution of batched tool calls, both shipped. Measured first token is ~1 s with no tools but ~6–7 s when the agent searches first (two sequential gateway round-trips). The gateway already caches the prompt prefix; a "Searching…" status event is still open. See [Measured latency](#measured-latency-2026-12-01).
 3. **Poor matches** → semantic search with a similarity threshold and keyword fallback; popular-items fallback.
 4. **Gateway rate limits** → the shared org key enforces per-minute token limits; production should use a dedicated/raised-limit key. The SDK retries transient errors.
 5. **Serverless size limits** → retrieval offloaded to Upstash (lesson learned during deploy).
